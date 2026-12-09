@@ -8,6 +8,8 @@ import {applyOps,type OpsEnvelope} from "../../operations/src/registry.ts";
 import {cloudTransition,cloudView,digest,digestBytes,emptyOps} from "./controller.ts";
 import {renderCsvDashboardHtml,type CsvDashboard} from "../../operations/src/csv-dashboard.ts";
 import {html,javascript} from "./ui.ts";
+import ownerShell from "../../client/owner-release.html?raw";
+import { inspectOwnerRelease, parseOwnerReleaseConfig, projectOwnerMission } from "../../operations/src/owner-release.ts";
 
 interface LedgerEntry {previous:string;hash:string;envelope:OpsEnvelope}
 const ZERO="0".repeat(64);
@@ -30,6 +32,14 @@ export class CloudWorkspace extends DurableObject {
   async fetch(request:Request):Promise<Response> {
     const url=new URL(request.url);
     try{
+      if (request.method==="GET" && url.pathname==="/internal/owner-mission") {
+        if (request.headers.get("x-eai-owner")!=="person:cloud-owner")
+          return response({error:"Onbevoegde route"},403);
+        const entries=await this.ctx.storage.get<LedgerEntry[]>("journal")??[];
+        const {state}=await replay(entries);
+        return response(projectOwnerMission({missionId:url.searchParams.get("missionId")??undefined,
+          ownerActorId:"person:cloud-owner"},state));
+      }
       if(request.method==="GET"&&url.pathname==="/api/state"){
         const entries=await this.ctx.storage.get<LedgerEntry[]>("journal")??[];
         const {state}=await replay(entries);
@@ -132,8 +142,40 @@ export default {
       "x-frame-options":"DENY","referrer-policy":"no-referrer",
       "strict-transport-security":"max-age=31536000; includeSubDomains",
     };
+    if (url.pathname==="/owner" || url.pathname==="/owner/release") {
+      // The exact same Access audience and email check above protects the HTML and the data.
+      if (typeof env.EAI_OWNER_RELEASE_JSON!=="string")
+        return response({error:"Geen release ingesteld"},404);
+      if (request.method!=="GET") return response({error:"Methode niet toegestaan"},405);
+      if (url.search) return response({error:"De server bepaalt welke release wordt getoond"},400);
+      try {
+        const config=parseOwnerReleaseConfig(JSON.parse(env.EAI_OWNER_RELEASE_JSON));
+        if (config.ownerActorId!=="person:cloud-owner") throw new Error("owner identity mismatch");
+        if (url.pathname==="/owner") {
+          const nonce=crypto.randomUUID();
+          return new Response(ownerShell.replaceAll("__EAI_NONCE__",nonce).replace("__EAI_AUTH_MODE__","cloudflare"),{
+            headers:{...headers,"content-type":"text/html; charset=utf-8","x-robots-tag":"noindex, nofollow",
+              "content-security-policy":"default-src 'none'; script-src 'nonce-"+nonce+
+                "'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+        }
+        let mission: ReturnType<typeof projectOwnerMission> = null;
+        if (config.missionId&&ctx?.exports?.CloudWorkspace) {
+          const binding=ctx.exports.CloudWorkspace;
+          const stub=binding.get(binding.idFromName("solo-workspace-v1"));
+          const inspected=await stub.fetch(new Request("https://eaiwork.internal/internal/owner-mission?missionId="+
+            encodeURIComponent(config.missionId),{headers:{"x-eai-owner":"person:cloud-owner"}}));
+          if (inspected.ok) mission=await inspected.json() as typeof mission;
+        }
+        return response(await inspectOwnerRelease(config,{mission,
+          token:typeof env.EAI_GITHUB_READ_TOKEN==="string"?env.EAI_GITHUB_READ_TOKEN:undefined}));
+      } catch {
+        return response({error:"Releasegegevens konden niet worden opgehaald"},502);
+      }
+    }
     if(request.method==="GET"&&url.pathname==="/")
-      return new Response(html,{headers:{...headers,"content-type":"text/html; charset=utf-8",
+      return new Response(typeof env.EAI_OWNER_RELEASE_JSON==="string"?
+        html.replace('Besloten · Cloudflare Access</span>', 'Besloten · Cloudflare Access</span><a href="/owner">Release-overzicht</a>'):
+        html,{headers:{...headers,"content-type":"text/html; charset=utf-8",
         "content-security-policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
     if(request.method==="GET"&&url.pathname==="/app.js")
       return new Response(javascript,{headers:{...headers,"content-type":"text/javascript; charset=utf-8"}});
