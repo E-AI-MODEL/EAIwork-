@@ -18,6 +18,7 @@ import {expireLocalLeases} from "../../operations/src/leases.ts";
 import {projectLocalQueue} from "../../operations/src/queue.ts";
 import {productionLineView} from "../../operations/src/production-line.ts";
 import {verifyGitHubActionsRun,type GitHubReader} from "../../operations/src/github-actions.ts";
+import { inspectOwnerRelease, parseOwnerReleaseConfig, type OwnerReleaseConfig } from "../../operations/src/owner-release.ts";
 import {measureArtifactBytes,preflightArtifactUpload,ArtifactInputError} from "../../operations/src/artifact-bytes.ts";
 import {verifyGitHubRunArtifact,checkArtifactSelection} from "../../operations/src/github-artifact.ts";
 import {claimTextJob,heartbeatTextJob,completeTextJob,validateJobReference,
@@ -74,6 +75,10 @@ export interface Config {
   executorTokens?: Record<string,ExecutorIdentity>;
   /** Optional read-only GitHub token for private repositories. Never sent to workers. */
   githubReadToken?:string;
+  /** Opt-in owner release view. Never taken from browser inputs or model output. */
+  ownerRelease?: OwnerReleaseConfig;
+  /** Test-only injection of live-site HTTP transport. */
+  ownerLiveReader?: GitHubReader;
   /** Test-only injection of GitHub HTTP transport. */
   githubActionReader?:GitHubReader;
   /** Optional smaller local upload limit used in deterministic tests. */
@@ -230,6 +235,10 @@ function canonicalEvidence(raw: any, actor: Actor, eventId: string, citable: Set
 }
 
 export function makeServer(cfg: Config) {
+  const ownerRelease = cfg.ownerRelease ? parseOwnerReleaseConfig(cfg.ownerRelease) : undefined;
+  if (ownerRelease && !Object.values(cfg.tokens).some(principal =>
+    principal.actor.kind === "person" && principal.actor.id === ownerRelease.ownerActorId && canAudit(principal)))
+    throw new Error("owner release view requires a matching person with audit permission");
   const problems = lintPack(cfg.pack);
   if (problems.length) throw new Error("pack is invalid:\n" + problems.join("\n"));
   const atoms = new Map(cfg.pack.atoms.map((a) => [a.id, a]));
@@ -473,6 +482,22 @@ export function makeServer(cfg: Config) {
         });
         return res.end(readFileSync(new URL("../../../prototypes/dashboard/index.html", import.meta.url)));
       }
+      // This shell contains only a form, no owner or release information.
+      if (req.method === "GET" && url.pathname === "/owner" && ownerRelease) {
+        const nonce = randomUUID();
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-robots-tag": "noindex, nofollow",
+          "referrer-policy": "no-referrer",
+          "content-security-policy": "default-src 'none'; script-src 'nonce-" + nonce +
+            "'; style-src 'nonce-" + nonce + "'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        });
+        return res.end(readFileSync(new URL("../../client/owner-release.html", import.meta.url), "utf8")
+          .replaceAll("__EAI_NONCE__", nonce));
+      }
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
       const principal = Object.prototype.hasOwnProperty.call(cfg.tokens, token) ? cfg.tokens[token] : undefined;
       const executor=cfg.executorTokens&&Object.prototype.hasOwnProperty.call(cfg.executorTokens,token)?
@@ -535,6 +560,21 @@ export function makeServer(cfg: Config) {
       }
       if(!principal)return json(res,403,{error:"executor token cannot access regular API"});
       const actor=principal.actor;
+      if (url.pathname === "/owner/release") {
+        if (!ownerRelease) return json(res, 404, { error: "not found" });
+        if (actor.kind !== "person" || actor.id !== ownerRelease.ownerActorId || !canAudit(principal))
+          return json(res, 403, { error: "owner release access required" });
+        if (req.method !== "GET") return json(res, 405, { error: "GET required" });
+        if (url.search) return json(res, 400, { error: "release target is configured on the server" });
+        try {
+          const journalVerified = !!operations && operations.verify().ok;
+          return json(res, 200, await inspectOwnerRelease(ownerRelease, {
+            github: cfg.githubActionReader, live: cfg.ownerLiveReader, token: cfg.githubReadToken,
+            ops: journalVerified ? readableOps() : undefined, journalVerified,
+          }));
+        } catch { return json(res, 502, { error: "configured GitHub pull request unavailable or could not be verified" }); }
+      }
+
       // A separate, authorized operations record. No model can raise atom evidence
       // through this endpoint; no worker receives authority to modify other logs.
       if (url.pathname.startsWith("/ops/")) {
@@ -1869,6 +1909,8 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").h
     repoSearchRoot: process.env.EAI_REPO_SEARCH_ROOT ? resolve(process.env.EAI_REPO_SEARCH_ROOT) : undefined,
     planningModel: process.env.EAI_PLAN_MODEL ? localOllamaPlanningModel({model:process.env.EAI_PLAN_MODEL}) : undefined,
     githubReadToken:process.env.EAI_GITHUB_READ_TOKEN,
+    ownerRelease: process.env.EAI_OWNER_RELEASE ? parseOwnerReleaseConfig(
+      JSON.parse(readFileSync(process.env.EAI_OWNER_RELEASE, "utf8"))) : undefined,
     pack: JSON.parse(readFileSync(process.env.EAI_PACK ?? "packs/sow-demo/pack.json", "utf8")),
     tokens: JSON.parse(readFileSync(tokenFile, "utf8")),
     witness,

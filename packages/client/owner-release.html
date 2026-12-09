@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EAIwork · Release-overzicht</title>
+<style nonce="__EAI_NONCE__">
+:root{color-scheme:light;--bg:#f4f6f4;--ink:#172823;--muted:#4b6259;--green:#204d3d;--line:#cbd8d0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{width:min(72rem,100%);margin:auto;padding:clamp(1rem,4vw,3rem)}header{border-bottom:1px solid var(--line);margin-bottom:1.75rem}
+h1{font-size:clamp(1.9rem,5vw,3.8rem);line-height:1.1;margin:.3rem 0}h2{font-size:1.2rem;margin:0 0 .45rem}
+header p,.hint{color:var(--muted)}.stamp{font-size:.875rem;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
+section,.auth{background:white;border:1px solid var(--line);border-radius:.75rem;padding:1.1rem;overflow-wrap:anywhere}
+.auth{max-width:34rem}label{display:block;font-weight:650}input{width:100%;margin:.3rem 0 .75rem;padding:.65rem}
+button,input{font:inherit;border:1px solid var(--green);border-radius:.35rem}button{background:var(--green);color:white;padding:.6rem .85rem;cursor:pointer}
+a{color:var(--green);text-underline-offset:.18em}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #96600a;outline-offset:3px}
+li{margin-block:.35rem}ul{padding-inline-start:1.2rem}code{overflow-wrap:anywhere}.controls{display:flex;gap:.5rem;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+<header><p>EAIwork · Eigenaarsomgeving</p><h1>Release-overzicht</h1><p>Bekijk de opdracht, de pull request en het bewijs dat bij de getoonde commit hoort.</p></header>
+<form id="access" class="auth">
+  <label for="token">Toegangssleutel van de eigenaar</label>
+  <input id="token" type="password" autocomplete="off" spellcheck="false" required>
+  <button type="submit">Open release-overzicht</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="report" hidden></div>
+</main>
+<script nonce="__EAI_NONCE__">
+(() => {
+  const form = document.getElementById("access"), input = document.getElementById("token");
+  const report = document.getElementById("report"), status = document.getElementById("status");
+  let key = "", controller;
+  const make = (name, value) => {
+    const node = document.createElement(name);
+    if (value !== undefined) node.textContent = value;
+    return node;
+  };
+  const labels = {
+    queued:"In de wachtrij", waiting:"Wacht", pending:"Wacht", requested:"Aangevraagd", in_progress:"Bezig",
+    completed:"Afgerond", success:"Geslaagd", failure:"Mislukt", cancelled:"Gestopt", skipped:"Overgeslagen",
+    timed_out:"Tijd verstreken", error:"Fout", inactive:"Niet actief", APPROVED:"Goedgekeurd door reviewer", COMMENTED:"Opmerking",
+    CHANGES_REQUESTED:"Wijzigingen gevraagd", DISMISSED:"Ingetrokken", PENDING:"Nog niet ingediend",
+    "source-unavailable":"Bron niet beschikbaar", "not-configured-or-not-merged":"Geen ingestelde uitrol of nog niet gemerged",
+    "not-verified":"Niet geverifieerd", "configured-digest-matched":"Live bestand komt overeen met ingestelde SHA-256",
+    "digest-mismatch":"Live bestand wijkt af van ingestelde SHA-256",
+  };
+  const label = value => labels[value] ?? value ?? "Onbekend";
+  const add = (box, value) => box.append(make("p", value));
+  const addList = (box, rows, text, url) => {
+    const list = make("ul");
+    for (const row of rows) {
+      const item = make("li", text(row));
+      if (url && url(row)) {
+        const target = new URL(url(row));
+        if (target.protocol === "https:" &&
+          ["github.com","claude.ai","chatgpt.com","eaimodel.nl","www.eaimodel.nl"].includes(target.host)) {
+          const link = make("a","Open bron"); link.href = target.href;
+          link.target = "_blank"; link.rel = "noopener noreferrer";
+          item.append(" · ",link);
+        }
+      }
+      list.append(item);
+    }
+    box.append(list);
+  };
+  const clear = () => { controller?.abort(); key = ""; report.replaceChildren(); report.hidden = true; form.hidden = false; input.focus(); };
+  function render(d) {
+    report.replaceChildren();
+    const controls = make("div"), refresh = make("button","Ververs waarnemingen"), close = make("button","Sluit overzicht");
+    controls.className = "controls"; refresh.onclick = load; close.onclick = () => { clear(); status.textContent = "Overzicht gesloten."; };
+    controls.append(refresh, close);
+    const stamp = make("p",d.repository + " · opgehaald " + d.observedAt);
+    stamp.className = "stamp";
+    const grid = make("div"); grid.className = "grid";
+    const panel = title => { const p = make("section"); p.append(make("h2",title)); grid.append(p); return p; };
+    let p = panel("Opdracht en pauze");
+    if (d.mission) {
+      add(p, d.mission.title + " · revisie " + d.mission.revision + (d.mission.paused ? " · gepauzeerd" : ""));
+      addList(p, d.mission.tasks, t => [t.title, label(t.status), t.workerId, t.blockers.join("; ")].filter(Boolean).join(" · "));
+    } else add(p, "Geen passende eigenaarstaak in het gecontroleerde EAIwork-log.");
+    p = panel("Bijdragen per werker");
+    for (const worker of d.workers) {
+      if (!worker.receipts.length) { add(p, worker.role + ": geen ontvangstbewijs vastgelegd."); continue; }
+      addList(p, worker.receipts, r => worker.role + " · door eigenaar vastgelegd · " +
+        (r.status === "owner-recorded-current" ? "huidige PR-commit" : "andere commit") + " · " + r.detail, r => r.sourceUrl);
+    }
+    p = panel("Pull request en merge");
+    addList(p, [d.pull], r => "#" + r.number + " · " + (r.title ?? "") +
+      (r.draft ? " · concept" : "") + " · " + (r.merged ? "gemerged" : r.state === "open" ? "open" : "gesloten zonder merge"), r => r.url);
+    add(p, "PR-commit: " + d.pull.headSha);
+    if (d.pull.mergeSha) add(p, "Mergecommit: " + d.pull.mergeSha);
+    p = panel("Review");
+    if (!d.review.items.length) add(p, d.review.status === "observed" ? "Geen GitHub-review gevonden." : label(d.review.status));
+    addList(p, d.review.items, r => r.by + " · " + label(r.state) + (r.scope === "head" ? " · huidige commit" : " · andere of onbekende commit"), r => r.url);
+    if (d.review.partial) add(p, "Dit overzicht toont niet alle reviews.");
+    p = panel("Tests op exacte PR-commit");
+    if (!d.ci.items.length) add(p, d.ci.status === "observed" ? "Geen workflowrun voor deze commit gevonden." : label(d.ci.status));
+    addList(p, d.ci.items, r => (r.name ?? "GitHub Actions") + " · " + label(r.conclusion ?? r.status), r => r.url);
+    if (d.ci.partial) add(p, "Dit overzicht toont niet alle workflowruns.");
+    p = panel("Publicatie en controle live");
+    if (!d.deployment.items.length) add(p, d.deployment.status === "observed" ? "Geen publicatie voor deze mergecommit gevonden." : label(d.deployment.status));
+    addList(p, d.deployment.items, r => r.environment + " · publicatie " + r.id + " · " + label(r.state), r => r.url);
+    if (d.deployment.partial) add(p, "Dit overzicht toont niet alle publicatierecords.");
+    addList(p, [d.live], r => label(r.status), r => r.url);
+    add(p, "Dit scherm controleert alleen bronnen. Het keurt geen release goed en voert niets uit.");
+    p = panel("Budget");
+    if (d.budget) add(p, "Afgesproken bovengrens: " + d.budget.maxModelCalls + " modelbeurten en " +
+      new Intl.NumberFormat("nl-NL",{style:"currency",currency:"EUR"}).format(d.budget.maxExtraCents/100) + " extra kosten.");
+    else add(p, "Geen budget ingesteld voor dit overzicht.");
+    add(p, "Werkelijk gebruik en werkelijke kosten zijn niet gemeten. Dit scherm dwingt het budget niet af.");
+    report.append(controls, stamp, grid); report.hidden = false; form.hidden = true;
+  }
+  async function load() {
+    controller?.abort();
+    const current = new AbortController(); controller = current;
+    report.hidden = true; status.textContent = "GitHub en EAIwork controleren…";
+    try {
+      const r = await fetch("./owner/release",{
+        headers:{Authorization:"Bearer " + key}, cache:"no-store", credentials:"same-origin", signal:current.signal
+      });
+      if (current.signal.aborted) return;
+      if ([401,403].includes(r.status)) { clear(); status.textContent = "Geen toegang met deze sleutel."; return; }
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      if (current.signal.aborted) return;
+      if (d.schema !== "eai-owner-release-v1") throw new Error();
+      render(d); status.textContent = "Overzicht geladen.";
+    } catch (e) {
+      if (current.signal.aborted) return;
+      clear(); status.textContent = "Releasegegevens konden niet worden opgehaald.";
+    }
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    key = input.value; input.value = "";
+    if (location.protocol !== "https:" && !["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
+      clear(); status.textContent = "Gebruik HTTPS of open dit overzicht op je eigen computer."; return;
+    }
+    load();
+  });
+})();
+</script>
+</body>
+</html>
