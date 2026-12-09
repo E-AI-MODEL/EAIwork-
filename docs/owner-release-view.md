@@ -34,8 +34,12 @@ Voorbeeld van het formaat; het PR-nummer en de actor-ID hieronder zijn voorbeeld
 
 De route gebruikt alleen leesverzoeken. Ze schrijft niet naar GitHub of het EAIwork-journal en voert geen review, merge, publicatie of rollback uit. De bouw- en releasebesluiten blijven bij Dot en de eigenaar, op basis van hun eigen vastgelegde toestemming.
 
-## Besloten toegang op het domein
+## Bestaande besloten Cloudflare-werkruimte
 
-De code levert een werkende serverroute in EAIwork, nog geen gehost eigenaarsdashboard. Maak voor gecombineerde hosting een eigenaarspad of subdomein met TLS op een besloten host of achter een geauthenticeerde reverse proxy. Stuur **alleen** het overeengekomen pad naar EAIwork door; maak de algemene EAIwork- of uitvoerder-API niet publiek. Het openbare Lescheck blijft een statische site met lokale inferentie en bevat geen beheerderssleutels, dossierdata of afhankelijkheid van dit dashboard. De bestaande [HTML-galerijbeheerder](https://github.com/E-AI-MODEL/website/tree/main/services/html-galerij) laat zien hoe een afzonderlijk eigenaarspad past bij de publieke site; een galerijsessie is geen EAIwork-sessie zolang daar geen aparte, gecontroleerde koppeling voor is gebouwd.
+Dezelfde pagina is opgenomen in de bestaande [besloten Cloudflare-werkruimte](cloud-private-workspace.md). Er komt geen nieuwe login naast Cloudflare Access. Zowel de pagina als de releasegegevens passeren eerst de bestaande controle op Access-audience en het toegestane e-mailadres.
 
-Controleer vóór een gehoste ingebruikname: geldige eigenaarssessie, anonieme en andere ingelogde bezoekers zonder toegang, geen eigenaarspayload in de websitebuild, en één echte Lescheck-release met GitHub-reviews, tests, merge, deploymentstatus en live bestand.
+- Zet de JSON-configuratie uit het lokale voorbeeld als secret `EAI_OWNER_RELEASE_JSON`; gebruik hier altijd `"ownerActorId": "person:cloud-owner"`. Zonder die secret blijft de route gesloten.
+- Gebruik, alleen als GitHub het vereist, de optionele Worker-secret `EAI_GITHUB_READ_TOKEN` met beperkte leesrechten. Open na bevoegde uitrol `/owner` op de bestaande besloten Werkruimte-URL. De navigatie biedt dan **Release-overzicht** aan.
+- Laat de publieke Lescheck op Theory7 ongemoeid. Voeg geen eigenaarsgeheimen aan de statische website toe. Een toekomstig eigenaarspad op eaimodel.nl mag alleen na een afzonderlijke gecontroleerde Access-configuratie; laat de publieke Lescheck buiten die login.
+
+Deze wijziging is niet in productie gecontroleerd. Controleer vóór ingebruikname: geldige eigenaarssessie, anonieme en andere ingelogde bezoekers zonder toegang, geen eigenaarspayload in de websitebuild, en één echte Lescheck-release met GitHub-reviews, tests, merge, deploymentstatus en live bestand.

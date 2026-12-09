@@ -496,7 +496,7 @@ export function makeServer(cfg: Config) {
             "'; style-src 'nonce-" + nonce + "'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         });
         return res.end(readFileSync(new URL("../../client/owner-release.html", import.meta.url), "utf8")
-          .replaceAll("__EAI_NONCE__", nonce));
+          .replaceAll("__EAI_NONCE__", nonce).replace("__EAI_AUTH_MODE__", "local"));
       }
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
       const principal = Object.prototype.hasOwnProperty.call(cfg.tokens, token) ? cfg.tokens[token] : undefined;

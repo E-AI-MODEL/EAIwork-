@@ -1,5 +1,4 @@
 /** Read-only release evidence for one operator-configured PR. No GitHub writes. */
-import { createHash } from "node:crypto";
 import type { GitHubReader } from "./github-actions.ts";
 import type { OpsState } from "./registry.ts";
 import { blockingConstraints, missionProgress } from "./missions.ts";
@@ -83,7 +82,10 @@ async function bytes(response: Response, max: number) {
     }
     chunks.push(part.value);
   }
-  return Buffer.concat(chunks);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.byteLength; }
+  return result;
 }
 const statusText = (value: unknown) => nonEmpty(value, 140) ? value : null;
 const knownState = (status: unknown) =>
@@ -92,8 +94,25 @@ const knownState = (status: unknown) =>
     "startup_failure", "stale", "APPROVED", "COMMENTED", "CHANGES_REQUESTED", "DISMISSED", "PENDING"]
     .includes(String(status)) ? String(status) : null;
 
+export function projectOwnerMission(config: Pick<OwnerReleaseConfig, "missionId" | "ownerActorId">, ops?: OpsState) {
+  const mission = config.missionId && ops?.missions[config.missionId];
+  if (!mission || mission.createdBy !== config.ownerActorId) return null;
+  return { id: mission.plan.id, title: mission.plan.title, revision: mission.revision, paused: mission.paused,
+    progress: missionProgress(mission),
+    // Do not infer a provider from task titles or model names.
+    tasks: mission.plan.tasks.map(spec => {
+      const task = mission.tasks[spec.id];
+      return { title: spec.title, status: task.status,
+        blockers: blockingConstraints(mission, spec.id).map(gate => gate.quote),
+        workerId: task.run?.workerId ?? null, adapterId: task.run?.adapterId ?? null,
+        outputHash: task.run?.outputHash ?? null, verification: task.run?.verification ?? "not-evaluated" };
+    }),
+  };
+}
+
 export async function inspectOwnerRelease(config: OwnerReleaseConfig, options: {
   github?: GitHubReader; live?: GitHubReader; token?: string; ops?: OpsState; journalVerified?: boolean;
+  mission?: ReturnType<typeof projectOwnerMission>;
 } = {}) {
   const repository = config.repository;
   const repoApi = "https://api.github.com/repos/" + repository;
@@ -108,7 +127,7 @@ export async function inspectOwnerRelease(config: OwnerReleaseConfig, options: {
       method: "GET", headers: { ...headers }, redirect: "error", cache: "no-store",
       signal: AbortSignal.timeout(6000),
     });
-    return JSON.parse((await bytes(response, 1600000)).toString("utf8")) as any;
+    return JSON.parse(new TextDecoder().decode(await bytes(response, 1600000))) as any;
   };
   const expectedRepo = (name: unknown) => typeof name === "string" && name.toLowerCase() === repository.toLowerCase();
   const idPath = "/pulls/" + config.pullRequest;
@@ -119,9 +138,6 @@ export async function inspectOwnerRelease(config: OwnerReleaseConfig, options: {
     throw new Error("PR response does not match configured repository");
   const headSha = ((pull.head as any).sha as string).toLowerCase();
   const mergeSha = pull.merged ? (pull.merge_commit_sha as string).toLowerCase() : null;
-  const mission = config.missionId && options.journalVerified && options.ops &&
-    options.ops.missions[config.missionId]?.createdBy === config.ownerActorId ?
-      options.ops.missions[config.missionId] : undefined;
   const observations: Record<string, unknown> = {
     schema: "eai-owner-release-v1", repository, observedAt: new Date().toISOString(),
     pull: {
@@ -136,18 +152,7 @@ export async function inspectOwnerRelease(config: OwnerReleaseConfig, options: {
         .map(r => ({ detail: r.detail, sourceUrl: r.sourceUrl, commitSha: r.commitSha,
           status: r.commitSha.toLowerCase() === headSha ? "owner-recorded-current" : "owner-recorded-other-commit" })),
     })),
-    mission: mission ? {
-      id: mission.plan.id, title: mission.plan.title, revision: mission.revision, paused: mission.paused,
-      progress: missionProgress(mission),
-      // Do not infer a provider from task titles or model names.
-      tasks: mission.plan.tasks.map(spec => {
-        const task = mission.tasks[spec.id];
-        return { title: spec.title, status: task.status,
-          blockers: blockingConstraints(mission, spec.id).map(gate => gate.quote),
-          workerId: task.run?.workerId ?? null, adapterId: task.run?.adapterId ?? null,
-          outputHash: task.run?.outputHash ?? null, verification: task.run?.verification ?? "not-evaluated" };
-      }),
-    } : null,
+    mission: options.mission ?? projectOwnerMission(config, options.journalVerified ? options.ops : undefined),
     publicationAllowedByThisView: false,
   };
   const runs = async (commit: string) => {
@@ -219,7 +224,8 @@ export async function inspectOwnerRelease(config: OwnerReleaseConfig, options: {
         method: "GET", redirect: "error", cache: "no-store",
         headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(6000),
       });
-      const digest = createHash("sha256").update(await bytes(body, 2000000)).digest("hex");
+      const value = await crypto.subtle.digest("SHA-256", await bytes(body, 2000000));
+      const digest = Array.from(new Uint8Array(value), x => x.toString(16).padStart(2, "0")).join("");
       return { status: digest === config.live.sha256.toLowerCase() ? "configured-digest-matched" : "digest-mismatch",
         url: config.live.url, commitSha: mergeSha, sha256: digest, observedAt: new Date().toISOString() };
     } catch { return { status: "source-unavailable", url: config.live.url }; }

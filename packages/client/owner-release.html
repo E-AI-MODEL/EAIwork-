@@ -33,6 +33,7 @@ li{margin-block:.35rem}ul{padding-inline-start:1.2rem}code{overflow-wrap:anywher
 (() => {
   const form = document.getElementById("access"), input = document.getElementById("token");
   const report = document.getElementById("report"), status = document.getElementById("status");
+  const accessSession = "__EAI_AUTH_MODE__" === "cloudflare";
   let key = "", controller;
   const make = (name, value) => {
     const node = document.createElement(name);
@@ -67,11 +68,11 @@ li{margin-block:.35rem}ul{padding-inline-start:1.2rem}code{overflow-wrap:anywher
     }
     box.append(list);
   };
-  const clear = () => { controller?.abort(); key = ""; report.replaceChildren(); report.hidden = true; form.hidden = false; input.focus(); };
+  const clear = () => { controller?.abort(); key = ""; report.replaceChildren(); report.hidden = true; form.hidden = accessSession; if (!accessSession) input.focus(); };
   function render(d) {
     report.replaceChildren();
     const controls = make("div"), refresh = make("button","Ververs waarnemingen"), close = make("button","Sluit overzicht");
-    controls.className = "controls"; refresh.onclick = load; close.onclick = () => { clear(); status.textContent = "Overzicht gesloten."; };
+    controls.className = "controls"; refresh.onclick = load; close.onclick = () => { if (accessSession) { location.assign("/"); return; } clear(); status.textContent = "Overzicht gesloten."; };
     controls.append(refresh, close);
     const stamp = make("p",d.repository + " · opgehaald " + d.observedAt);
     stamp.className = "stamp";
@@ -120,10 +121,10 @@ li{margin-block:.35rem}ul{padding-inline-start:1.2rem}code{overflow-wrap:anywher
     report.hidden = true; status.textContent = "GitHub en EAIwork controleren…";
     try {
       const r = await fetch("./owner/release",{
-        headers:{Authorization:"Bearer " + key}, cache:"no-store", credentials:"same-origin", signal:current.signal
+        headers:accessSession ? {} : {Authorization:"Bearer " + key}, cache:"no-store", credentials:"same-origin", signal:current.signal
       });
       if (current.signal.aborted) return;
-      if ([401,403].includes(r.status)) { clear(); status.textContent = "Geen toegang met deze sleutel."; return; }
+      if ([401,403].includes(r.status)) { clear(); status.textContent = "Geen toegang tot dit overzicht."; return; }
       if (!r.ok) throw new Error();
       const d = await r.json();
       if (current.signal.aborted) return;
@@ -134,6 +135,7 @@ li{margin-block:.35rem}ul{padding-inline-start:1.2rem}code{overflow-wrap:anywher
       clear(); status.textContent = "Releasegegevens konden niet worden opgehaald.";
     }
   }
+  if (accessSession) { form.hidden = true; load(); }
   form.addEventListener("submit", event => {
     event.preventDefault();
     key = input.value; input.value = "";
