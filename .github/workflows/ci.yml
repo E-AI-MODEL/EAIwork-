@@ -104,6 +104,8 @@ jobs:
             assert.equal(r.checked.length,2);
             assert.equal(r.awaitingJobEvidence.length,0);
             assert.equal(r.reviewed.length,r.candidates.newOutputs.length);
+            const key=f=>JSON.stringify([f.repository,f.workflow,f.runId,f.commit]);
+            assert.deepEqual(r.candidates.newOutputs.map(key).sort(),r.reviewed.map(x=>key(x.finding)).sort());
             if(r.reviewed.length)assert.equal(r.candidates.candidate.certification.state,"signed");
             appendFileSync(process.env.GITHUB_OUTPUT,"count="+r.reviewed.length+"\n");
             appendFileSync(process.env.GITHUB_STEP_SUMMARY,r.reviewed.length
