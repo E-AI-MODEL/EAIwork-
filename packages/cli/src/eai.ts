@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {join} from "node:path";
+import {executeCiCandidate} from "../../operations/src/ci-source-worker.ts";
 import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
@@ -112,11 +114,19 @@ if (cmd === "lint-pack") {
       };
       if(cmd==="repo-review"&&config&&typeof config==="object"&&Object.hasOwn(config,"account")){
         const result=await reviewAccount(ops,config,options);
-        console.log(JSON.stringify(result,null,2));
+        const candidates=await executeCiCandidate(ops,(result.review?.current??[]).map(r=>({
+          finding:r.finding,jobIds:r.failedJobs.map(j=>j.id),
+        })),join(args[1],"candidates"));
+        console.log(JSON.stringify({...result,candidates},null,2));
         if(args.length===2&&result.partial)process.exitCode=1;
       }else{
         const result=await run(ops,config,options);
-        console.log(JSON.stringify(result,null,2));
+        if("current" in result){
+          const candidates=await executeCiCandidate(ops,result.current.map(r=>({
+            finding:r.finding,jobIds:r.failedJobs.map(j=>j.id),
+          })),join(args[1],"candidates"));
+          console.log(JSON.stringify({...result,candidates},null,2));
+        }else console.log(JSON.stringify(result,null,2));
         if(args.length===2&&(result.checked.some(r=>r.status==="unavailable")||
           ("awaitingJobEvidence" in result&&Array.isArray(result.awaitingJobEvidence)&&result.awaitingJobEvidence.length)))
           process.exitCode=1;

@@ -66,3 +66,15 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+      - name: Bewaar gebouwde kandidaat afzonderlijk van het journaal
+        continue-on-error: true
+        if: hashFiles('.review-journal/candidates/**/manifest.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repo-review-candidate
+          path: |
+            .review-journal/candidates/**/worker.ts
+            .review-journal/candidates/**/manifest.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

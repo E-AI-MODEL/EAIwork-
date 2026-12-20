@@ -1,3 +1,17 @@
+export const CI_SOURCE_CANDIDATE={id:"ci-job-brief",version:"1.0.0",suite:"ci-job-brief-fixtures-v1",passed:5} as const;
+export type CiSourceReceipt=typeof CI_SOURCE_CANDIDATE & {sourceSha256:string};
+export function validJobIds(v:unknown):v is number[]{
+  return Array.isArray(v)&&v.length>=1&&v.length<=100&&
+    [...v].every(id=>Number.isSafeInteger(id)&&id>0)&&new Set(v).size===v.length;
+}
+export function validCiSourceReceipt(v:unknown):v is CiSourceReceipt{
+  if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==5)return false;
+  const r=v as CiSourceReceipt;
+  return r.id===CI_SOURCE_CANDIDATE.id&&r.version===CI_SOURCE_CANDIDATE.version&&
+    r.suite===CI_SOURCE_CANDIDATE.suite&&r.passed===CI_SOURCE_CANDIDATE.passed&&
+    typeof r.sourceSha256==="string"&&/^[a-f0-9]{64}$/.test(r.sourceSha256);
+}
+
 export const CI_TRIAGE_VERSION="1.0.0" as const;
 
 export type RepoIntakeFinding = {

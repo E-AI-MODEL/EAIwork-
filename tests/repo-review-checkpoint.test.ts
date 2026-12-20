@@ -39,6 +39,6 @@ test("scheduled pilot is main-only, reads GitHub and brings forward only the ope
   assert.match(y,/persist-credentials: false/);
   assert.doesNotMatch(y,/pull_request_target|write:|secrets\.|git push/);
   const uses=y.split("\n").filter(l=>l.includes("uses:"));
-  assert.equal(uses.length,4);
+  assert.equal(uses.length,5);
   assert.ok(uses.every(l=>/@[0-9a-f]{40}(?:\s|$)/.test(l)));
 });

@@ -1,0 +1,67 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {access,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createHash} from "node:crypto";
+import {OpsStore} from "../packages/operations/src/store.ts";
+import {CI_SOURCE_CANDIDATE,type RepoIntakeFinding} from "../packages/operations/src/intake-record.ts";
+import {executeCiCandidate} from "../packages/operations/src/ci-source-worker.ts";
+import {reviewRepositories} from "../packages/operations/src/ci-triage.ts";
+import {builtinInventory} from "../packages/operations/src/execution.ts";
+
+const repository="Owner/Repo",workflow="ci.yml",commit="a".repeat(40);
+const config={repositories:[{repository,workflow}]};
+const jobs=[9,20];
+function options(runId:number){
+  return {inventory:builtinInventory(),read:(async(url:string,init:RequestInit)=>{
+    assert.match(url,/^https:\/\/api\.github\.com\/repos\/Owner\/Repo/);
+    assert.equal(init.method,"GET");
+    if(url.includes("/jobs?"))return Response.json({total_count:2,jobs:jobs.map(id=>({
+      id,run_id:runId,head_sha:commit,status:"completed",conclusion:"failure",
+    }))});
+    if(!url.includes("/actions/"))return Response.json({full_name:repository,default_branch:"main"});
+    return Response.json({workflow_runs:[{id:runId,event:"push",status:"completed",conclusion:"failure",
+      head_sha:commit,head_branch:"main",head_repository:{full_name:repository}}]});
+  }) as typeof fetch};
+}
+const toInputs=(result:Awaited<ReturnType<typeof reviewRepositories>>)=>
+  result.current.map(r=>({finding:r.finding,jobIds:r.failedJobs.map(j=>j.id)}));
+
+test("current CI evidence triggers an actual candidate build and exact-source execution; restart does not duplicate",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"eai-ci-builder-"));
+  const out=join(directory,"candidates"),ops=join(directory,"ops");
+  let store=new OpsStore(ops);
+  try{
+    const first=await reviewRepositories(store,config,options(60));
+    const built=await executeCiCandidate(store,toInputs(first),out);
+    assert.equal(built.candidate?.passed,5);
+    assert.deepEqual(built.newOutputs[0].jobs.map(j=>j.id),jobs);
+    assert.equal(built.newOutputs[0].commit,commit);
+    const file=join(out,"ci-job-brief-1.0.0","worker.ts");
+    assert.equal(createHash("sha256").update(await readFile(file)).digest("hex"),built.candidate.sourceSha256);
+    assert.deepEqual(store.snapshot().history.map(x=>x.event.type),["intake.observe","intake.triaged","intake.candidate-output"]);
+    store.close();store=new OpsStore(ops);
+    const repeated=await reviewRepositories(store,config,options(60));
+    assert.deepEqual(await executeCiCandidate(store,toInputs(repeated),out),{newOutputs:[],candidate:null});
+    assert.equal(store.verify().entries,3);
+  }finally{store.close();await rm(directory,{force:true,recursive:true})}
+});
+
+test("unrecorded jobs cannot trigger build and a mismatched cached artifact is not executed",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"eai-ci-builder-"));
+  const out=join(directory,"candidates"),store=new OpsStore(join(directory,"ops"));
+  try{
+    const artificial:RepoIntakeFinding={repository,workflow,commit,runId:60,kind:"ci-report"};
+    await assert.rejects(executeCiCandidate(store,[{finding:artificial,jobIds:jobs}],out),/matching jobs/);
+    await assert.rejects(access(out),/ENOENT/);
+    await assert.rejects(executeCiCandidate(store,[{finding:artificial,jobIds:Array(1)}],out),/invalid/);
+    const prior=await reviewRepositories(store,config,options(60));
+    await executeCiCandidate(store,toInputs(prior),out);
+    const file=join(out,CI_SOURCE_CANDIDATE.id+"-"+CI_SOURCE_CANDIDATE.version,"worker.ts");
+    await writeFile(file,"throw new Error('not generated');");
+    const next=await reviewRepositories(store,config,options(61));
+    await assert.rejects(executeCiCandidate(store,toInputs(next),out),/stored candidate differs/);
+    assert.equal(store.snapshot().history.filter(e=>e.event.type==="intake.candidate-output").length,1);
+  }finally{store.close();await rm(directory,{force:true,recursive:true})}
+});
