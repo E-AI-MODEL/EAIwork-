@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
+import {discoverAccountRepositories,reviewAccount} from "../../operations/src/account-intake.ts";
 import {reviewLoop} from "../../operations/src/repo-review-loop.ts";
 import {reviewRepositories} from "../../operations/src/ci-triage.ts";
 import {collectRepoIntake,workerDirectory} from "../../operations/src/repo-intake.ts";
@@ -92,17 +93,31 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
+} else if (cmd==="repo-discover" && args.length===1) {
+  const result=await discoverAccountRepositories(readJson(args[0]),{token:process.env.EAI_INTAKE_READ_TOKEN});
+  console.log(JSON.stringify(result,null,2));
+  if(result.enumeration!=="complete")process.exitCode=1;
 } else if ((cmd==="repo-intake"&&args.length===2)||(cmd==="repo-review"&&
     (args.length===2||args.length===4&&args[2]==="--watch-minutes"))) {
   const run=cmd==="repo-review"?reviewRepositories:collectRepoIntake;
   const round=async()=>{
     const ops=new OpsStore(args[1]);
     try{
-      const result=await run(ops,readJson(args[0]),{
+      const config=readJson(args[0]);
+      const options={
         token:process.env.EAI_INTAKE_READ_TOKEN,inventory:builtinInventoryForState(ops.snapshot()),
-      });
-      console.log(JSON.stringify(result,null,2));
-      if(args.length===2&&result.checked.some(r=>r.status==="unavailable"))process.exitCode=1;
+      };
+      if(cmd==="repo-review"&&config&&typeof config==="object"&&Object.hasOwn(config,"account")){
+        const result=await reviewAccount(ops,config,options);
+        console.log(JSON.stringify(result,null,2));
+        if(args.length===2&&result.partial)process.exitCode=1;
+      }else{
+        const result=await run(ops,config,options);
+        console.log(JSON.stringify(result,null,2));
+        if(args.length===2&&(result.checked.some(r=>r.status==="unavailable")||
+          ("awaitingJobEvidence" in result&&Array.isArray(result.awaitingJobEvidence)&&result.awaitingJobEvidence.length)))
+          process.exitCode=1;
+      }
     }finally{ops.close()}
   };
   if(args.length===2)await round();

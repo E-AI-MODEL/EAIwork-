@@ -59,3 +59,16 @@ node packages/cli/src/eai.ts repo-review ./intake.json ./intake-ops --watch-minu
 ```
 
 De eerste ronde start meteen; een volgende begint pas na afronding en het ingestelde interval. Gebruik één proces en hetzelfde blijvende operationslog. Een leesfout wordt per repository zichtbaar; bij een fout met het journal stopt het proces. Geen extra schrijftoegang voor GitHub nodig. Deze modus is onderdeel van EAIwork, maar is met deze PR nog niet aangezet op een host.
+
+## Alle zichtbare repositories van één account vinden
+
+```json
+{
+  "account":{"login":"E-AI-MODEL","kind":"user","visibility":"public"},
+  "workflows":["ci.yml","validate-main.yml","pr-backlog-audit.yml"]
+}
+```
+
+`repo-discover` toont wat GitHub teruggeeft, zonder workflows te raadplegen. `repo-review` accepteert ditzelfde bestand, doorloopt de gevonden repo’s en kiest per repo de eerste actieve workflow uit de opgegeven lijst. Het overzicht maakt onderscheid tussen gearchiveerd, uitgeschakeld, geen passende workflow, niet bereikbaar, uitgesteld en gecontroleerd. De ronde onderzoekt maximaal 200 workflowlijsten. Een onvolledige lijst wordt niet als volledige accountcontrole behandeld. De ronde herkent geen willekeurige testworkflow: de toegestane namen blijven expliciet.
+
+Met `visibility:"authenticated"` is `EAI_INTAKE_READ_TOKEN` verplicht. Voor een persoonlijk account moet de sleutel aan dat account toebehoren. Bij `kind:"organization"` wordt alleen in de opgegeven organisatie gezocht. De uitkomst geldt voor wat die sleutel mag zien, niet voor onzichtbare repo’s. Gebruik geen schrijfrechten. In openbare modus wordt een aanwezige sleutel niet meegestuurd. Zie de [GitHub REST-documentatie voor repositories](https://docs.github.com/en/rest/repos/repos).

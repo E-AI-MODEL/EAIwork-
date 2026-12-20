@@ -9,7 +9,7 @@ export type RepoIntakeFinding = {
 };
 
 export const validRepository = (v: unknown): v is string =>
-  typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_][a-z0-9_.-]{0,99}$/i.test(v);
+  typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(v) && !/\/\.\.?$/.test(v);
 export const validWorkflow = (v: unknown): v is string =>
   typeof v === "string" && /^[a-z0-9][a-z0-9_-]{0,62}\.ya?ml$/i.test(v);
 
