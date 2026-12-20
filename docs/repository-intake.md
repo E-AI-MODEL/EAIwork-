@@ -1,0 +1,37 @@
+# GitHub-intake en workerregister
+
+EAIwork kan zelf openbare CI-metadata ophalen voor vooraf ingestelde repositories. Een mislukte, afgeronde pushrun op de standaardbranch komt als voorstel in het bestaande operationslog. Een herhaling maakt geen tweede voorstel voor dezelfde run, ook niet na herstart. Een onbereikbare repository wordt niet als leeg of gezond weergegeven.
+
+```json
+{
+  "repositories": [
+    {"repository":"E-AI-MODEL/EAIwork-","workflow":"ci.yml"},
+    {"repository":"E-AI-MODEL/EAIhome","workflow":"ci.yml"}
+  ]
+}
+```
+
+Voer de proef uit met een apart, blijvend proeflog:
+
+```bash
+node packages/cli/src/eai.ts repo-intake ./intake.json ./intake-ops
+node packages/cli/src/eai.ts worker-inventory ./intake-ops
+```
+
+Herhaal de eerste opdracht met hetzelfde log. Zet indien nodig alleen een leessleutel in `EAI_INTAKE_READ_TOKEN`. De CLI leest metadata met GET en gebruikt het bestaande log met één schrijver. Start deze CLI dus niet tegelijk op hetzelfde log als de actieve Node-server. De instructies in PR's, comments, pipeline-logs of repositorybestanden worden niet gelezen of uitgevoerd. Een ontvangen run moet bij de ingestelde repository en standaardbranch horen. De proef leest per ingang alleen de laatste afgeronde pushrun. Hij is nog geen volledige scanner of accountinventarisatie.
+
+## Wat de Orchestrator kan terugvinden
+
+`worker-inventory` leest de bestaande registratie, geen tweede register. Een ontwerp blijft onderscheiden van een echte contractversie. Per versie staat de toelatingsstatus, of deze actief is, of de lokale adapter beschikbaar is, het vrijgavebewijs en de taakstatus die nu in het journal zichtbaar is. De bestaande registratie- en herstelroutes blijven leidend voor een nieuwe versie, terugzetten of quarantaine. De inventaris verwijdert niets.
+
+De intake classificeert een waarneming met dezelfde workerselector: beschikbare worker, ontbrekende adapter, kandidaat die nog test of vrijgave nodig heeft, geblokkeerde worker of ontbrekende Builder-route. De lokale Orchestrator biedt geen CSV-bouw meer aan: dat recept zit alleen in de Cloudflare-host. Een ontbrekende route is een bouwvoorstel, geen startcommando.
+
+## Leren van eigen repositories
+
+De revisieproef in [EAIhome #8](https://github.com/E-AI-MODEL/EAIhome/pull/8) houdt de bronrevisie en het verschil tussen ontbrekende bron, niet doorzochte bron en geen resultaat zichtbaar. Voor deze intake zijn de overeenkomstige afspraken: bind een voorstel aan de werkelijke run en commit; verwissel onbereikbaar niet met geen nieuwe mislukking. Er is geen Python of andere broncode overgenomen.
+
+Wanneer een Builder later een patroon uit een andere repository gebruikt, hoort het kandidaatcontract minimaal de broncommit, het pad, de rechten voor hergebruik, de exacte kandidaatversie, de lokale adapter en een onafhankelijke test te bevatten. Het raadplegen van een bron geeft de adapter geen extra rechten.
+
+## Buiten deze wijziging
+
+Automatische accountinventarisatie, duurzame planning op de host, opvolging of sluiten van eerdere voorstellen, nieuwe uitvoerders voor onbekende recepten, generieke Builder en automatisch mergen/publiceren/herstellen zijn niet aangesloten. Een CI-melding opent geen wijziging in een andere repo. Er is nog geen automatische vrijgave voor nieuwe workers. Het dossier van één gepubliceerde revisie is iets anders dan een geslaagde live gebruikstest.

@@ -1,0 +1,108 @@
+import {randomUUID} from "node:crypto";
+import type {OpsStore} from "./store.ts";
+import {selectWorker, type RuntimeInventory} from "./selector.ts";
+import {WORKER_BLUEPRINTS} from "./catalog.ts";
+import type {OpsState} from "./registry.ts";
+
+import {intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
+const key = (f: RepoIntakeFinding) => f.repository.toLowerCase()+":"+f.workflow+":"+f.runId;
+
+/** Observations are typed evidence, not commands from issues, logs or pull requests. */
+export function intakeQueue(state: OpsState, inventory: RuntimeInventory) {
+  return state.history.flatMap(({event})=>{
+    if(event.type!=="intake.observe")return [];
+    const f=event.finding;
+    const selection=selectWorker({taskKind:f.kind},state,inventory);
+    const registered=selection.matches.filter(m=>m.stage!=="design-only");
+    const disposition=selection.selectedWorkerId?"worker-available":
+      !registered.length?"builder-needed":
+      registered.some(m=>m.reason==="adapter-missing")?"adapter-needed":
+      registered.some(m=>m.stage==="candidate")?"test-or-release-needed":
+      "registered-worker-blocked";
+    return [{...f,id:key(f),disposition,workerId:selection.selectedWorkerId}];
+  });
+}
+
+/** Read the same registry, runner inventory and mission journal used by EAIwork. */
+export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
+  const versions=Object.values(state.workerVersions).flatMap(Object.values);
+  return {
+    designs:WORKER_BLUEPRINTS.map(b=>({id:b.id,taskKinds:b.taskKinds,model:b.suggestedModel,lifecycle:b.lifecycle})),
+    workers:versions.map(w=>{
+      const c=w.contract;
+      const active=state.workers[c.id]?.contract.version===c.version;
+      const runs=Object.values(state.missions).flatMap(m=>Object.values(m.tasks)).filter(t=>
+        t.run?.workerId===c.id&&t.run?.workerVersion===c.version);
+      return {id:c.id,version:c.version,lifecycle:w.stage,activeVersion:active,
+        adapterPresent:active&&inventory.adapterIds.includes(c.id),
+        releaseEvidence:w.releaseEvidence??null,
+        measurements:state.measurements.filter(m=>m.workerId===c.id&&m.version===c.version).length,
+        taskKinds:c.taskKinds,
+        running:runs.filter(t=>t.status==="running").length,
+        finished:runs.filter(t=>t.status==="done"||t.status==="failed").length};
+    }).sort((a,b)=>a.id.localeCompare(b.id)||a.version.localeCompare(b.version)),
+  };
+}
+
+type Config={repositories:{repository:string;workflow:string}[]};
+function validateConfig(config:Config) {
+  if(!config||typeof config!=="object"||Object.keys(config).length!==1||
+     !Array.isArray(config.repositories)||!config.repositories.length||config.repositories.length>200)
+    throw new Error("configure 1 to 200 repository/workflow pairs");
+  const seen=new Set<string>();
+  for(const entry of config.repositories){
+    if(!entry||Object.keys(entry).length!==2||!validRepository(entry.repository)||!validWorkflow(entry.workflow))
+      throw new Error("invalid repository/workflow pair");
+    const id=entry.repository.toLowerCase()+"/"+entry.workflow;
+    if(seen.has(id))throw new Error("duplicate repository/workflow pair");
+    seen.add(id);
+  }
+}
+
+/** Fixed GET, no checkout, no source text or logs, and no remote side effects. */
+export async function collectRepoIntake(store:OpsStore,config:Config,options:{
+  token?:string;read?:typeof fetch;inventory:RuntimeInventory;
+}) {
+  validateConfig(config);
+  if(!store.verify().ok)throw new Error("operations journal verification failed");
+  const read=options.read??fetch;
+  const seen=new Set(store.snapshot().history.flatMap(e=>e.event.type==="intake.observe"?[key(e.event.finding)]:[]));
+  const checked:{repository:string;workflow:string;status:"recorded"|"already-recorded"|"no-failure"|"no-run"|"unavailable";observedAt:string}[]=[];
+  for(const {repository,workflow} of config.repositories){
+    const row=(status:typeof checked[number]["status"])=>checked.push({repository,workflow,status,observedAt:new Date().toISOString()});
+    const base="https://api.github.com/repos/"+repository;
+    const get=(url:string)=>read(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10000),headers:{
+      Accept:"application/vnd.github+json","User-Agent":"EAIwork-intake",
+      ...(options.token?{Authorization:"Bearer "+options.token}:{}),
+    }});
+    let runs:unknown,branch:string;
+    try{
+      const metadata=await get(base);
+      if(!metadata.ok){row("unavailable");continue}
+      const repo=await metadata.json();
+      if(typeof repo?.full_name!=="string"||repo.full_name.toLowerCase()!==repository.toLowerCase()||
+         typeof repo.default_branch!=="string"||!repo.default_branch||repo.default_branch.length>255){
+        row("unavailable");continue;
+      }
+      branch=repo.default_branch;
+      const response=await get(base+"/actions/workflows/"+workflow+
+        "/runs?event=push&status=completed&per_page=1&branch="+encodeURIComponent(branch));
+      if(!response.ok){row("unavailable");continue}
+      runs=(await response.json()).workflow_runs;
+    }catch{row("unavailable");continue}
+    if(!Array.isArray(runs)||runs.length>1){row("unavailable");continue}
+    if(!runs.length){row("no-run");continue}
+    const run=runs[0];
+    const finding:RepoIntakeFinding={repository,workflow,runId:run?.id,commit:run?.head_sha,kind:"ci-report"};
+    if(!intakeFindingValid(finding)||run?.event!=="push"||run?.status!=="completed"||
+       run?.head_branch!==branch||typeof run?.head_repository?.full_name!=="string"||
+       run.head_repository.full_name.toLowerCase()!==repository.toLowerCase()||
+       typeof run?.conclusion!=="string"){row("unavailable");continue}
+    if(run.conclusion!=="failure"){row("no-failure");continue}
+    if(seen.has(key(finding))){row("already-recorded");continue}
+    store.append({id:"ops-"+randomUUID(),at:new Date().toISOString(),
+      actor:{kind:"check",id:"check:repo-intake"},event:{type:"intake.observe",finding}});
+    seen.add(key(finding));row("recorded");
+  }
+  return {checked,queue:intakeQueue(store.snapshot(),options.inventory)};
+}

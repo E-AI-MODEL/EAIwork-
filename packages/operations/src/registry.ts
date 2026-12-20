@@ -1,3 +1,4 @@
+import {intakeFindingValid,type RepoIntakeFinding} from "./intake-record.ts";
 import { applyMissionEvent, type MissionEvent, type MissionRecord } from "./missions.ts";
 import {safeDashboardContract} from "./csv-dashboard.ts";
 /**
@@ -67,6 +68,7 @@ export interface Defect {
 }
 export type OpsEvent =
   | MissionEvent
+  | {type:"intake.observe"; finding:RepoIntakeFinding}
   | { type: "code.activity"; proposalId:string; action:"proposed"|"imported"|"tested"|"suite-tested"|"apply-started"|"applied"|"restore-started"|"restored"|"aborted";
       path:string; sourceSha256:string; replacementSha256:string;
       result:"review-required"|"legacy-unverified"|"passed"|"failed"|"unavailable"|"pending"|"applied"|"restored"|"aborted";
@@ -134,7 +136,7 @@ function transitionOps(
   const qualityEvent=e.type==="quality.record";
   const codeEvent=e.type==="code.activity";
   const projectEvent=e.type==="project.check.record";
-  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent;
+  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent||e.type==="intake.observe";
   // A mission event can only change one mission; copy the dictionary and that
   // one record, not every unrelated mission and all its task results.
   const copyAffectedMission=():OpsState["missions"]=>{
@@ -155,6 +157,14 @@ function transitionOps(
   if (e.type === "mission.execution.select" || e.type === "mission.create" || e.type === "mission.extend" || e.type === "mission.release.submit" || e.type === "mission.release.review" || e.type === "mission.release.ci.observe" || e.type === "mission.release.artifact.observe" || e.type === "mission.release.github-artifact.observe" || e.type === "mission.pause" || e.type === "mission.resume" ||
       e.type === "task.started" || e.type === "task.lease.claim" || e.type === "task.lease.renew" || e.type === "task.lease.expire" || e.type === "task.completed" || e.type === "task.failed" || e.type === "task.recover" || e.type === "mission.gate.resolve" || e.type === "task.retry" || e.type === "mission.automation.start" || e.type === "mission.automation.stop") {
     applyMissionEvent(state.missions,e,envelope.actor,envelope.at,verifiedJournalReplay);
+  } else if(e.type==="intake.observe"){
+    if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:repo-intake"||
+       Object.keys(e).length!==2||!intakeFindingValid(e.finding))
+      fail("invalid intake observation");
+    const f=e.finding;
+    if(current.history.some(({event})=>event.type==="intake.observe"&&
+      event.finding.repository.toLowerCase()===f.repository.toLowerCase()&&
+      event.finding.workflow===f.workflow&&event.finding.runId===f.runId))fail("intake observation already recorded");
   } else if(e.type==="project.check.record"){
     // Deliberately no separate project state: the existing durable operations
     // journal is the source of truth. No source contents or user tokens stored.
