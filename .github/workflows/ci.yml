@@ -18,6 +18,8 @@ jobs:
         run: node --test "tests/*.test.ts"
       - name: Operations growth diagnostic (non-gating timings)
         run: node benchmarks/operations-growth.ts --counts=100,250,500
+      - name: README reflects repository evidence
+        run: npm run readme:check
       - name: Conformance vectors (asymmetry guard, determinism)
         run: npm run conformance
       - name: Packs must lint clean

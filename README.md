@@ -9,6 +9,29 @@
 EAI work is an evidence-first workbench. AI may propose an answer, flag a problem or lower confidence. It may not raise the status of its own output. Stronger status comes from person-attached evidence, independent origins or deterministic non-LLM checks.
 
 
+<!-- eaiwork:generated-status:start -->
+## What works today
+
+This overview describes what is in this checkout. It is not a live deployment or worker count.
+
+| Part | What it does | Evidence |
+| --- | --- | --- |
+| GitHub account intake | Finds visible repositories and reports skipped or unavailable checks. | [Code](packages/operations/src/account-intake.ts) · [Tests](tests/account-intake.test.ts) |
+| CI triage | Records failed jobs against a run and commit. Does not claim to know the cause. | [Code](packages/operations/src/ci-triage.ts) · [Tests](tests/ci-triage.test.ts) |
+| Worker inventory | Distinguishes designs, linked code, registered versions and runtime availability. | [Code](packages/operations/src/repo-intake.ts) · [Tests](tests/worker-catalog.test.ts) |
+| TypeScript source builder | Generates executable candidates from reviewed text operations and tests the exact source. | [Code](packages/operations/src/source-worker-builder.ts) · [Tests](tests/source-worker-builder.test.ts) |
+| Automatic CI candidate build | Builds and runs one fixed CI reporting recipe. It does not repair the target repository. | [Code](packages/operations/src/ci-source-worker.ts) · [Tests](tests/ci-source-worker.test.ts) |
+| Daily GitHub pilot | Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
+| README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
+
+**Worker catalogue:** 7 of 56 roles point to implementation and tests. The other 49 have no reviewed code link. A link does not make a worker runnable.
+
+**Not connected end to end:** general-purpose worker creation, automatic worker release, and automatic merge, deployment and rollback.
+A full live scan across private and public repositories is not established by this overview.
+
+See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.
+<!-- eaiwork:generated-status:end -->
+
 ## What it looks like
 
 The browser workbench is built around the parts that matter during review:

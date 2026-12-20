@@ -94,3 +94,9 @@ Nu zijn er twee gecontroleerde stappen: witruimte normaliseren en dubbele regels
 `repo-review` geeft een nog niet verwerkte set mislukte jobs door aan het vaste recept `ci-job-brief@1.0.0`. EAIwork genereert de TypeScript-module, draait vijf controles op die module en voert haar daarna uit met de aan de run en commit gekoppelde job-ID’s. De gegenereerde code en het manifest verschijnen onder `candidates/` naast het journaal. De GitHub-proef kan deze kandidaat als afzonderlijk artifact bewaren. Het journaal bindt de job-ID’s en de exacte bronhash. Dezelfde opdracht loopt bij herstart niet twee keer. Versie, testbasis en uitvoerstatus horen bij het bewijs dat iets echt gedraaid heeft.
 
 Dit is een vaste, herbruikbare route voor CI-rapportage, geen vrij schrijven van herstelcode. EAIwork gebruikt geen issue-instructies, CI-logs of willekeurige bestanden als code. Een afwijkend kandidaatbestand wordt niet uitgevoerd of overschreven. Er wordt geen code van de doelrepo gewijzigd; automatische toelating voor de algemene scheduler, merge, publicatie of rollback zijn nog niet aangesloten.
+
+## De README zelf bijhouden
+
+Het korte overzicht bovenaan `README.md` wordt uit broncode, testverwijzingen en de catalogus opgebouwd. `npm run readme:update` herschrijft alleen dat blok; `npm run readme:check` faalt in CI als het achterloopt. De rest van de README blijft handgeschreven. Een testlink of workflowbestand betekent niet automatisch dat iets live draait.
+
+`readme-sync.yml` controleert de README dagelijks en na relevante wijzigingen op `main`. Alleen bij een afwijking maakt EAIwork een vooraf begrensd, README-only voorstel. Het kan een bestaand identiek voorstel hergebruiken en schrijft niet rechtstreeks naar `main`. GitHub moet voor dit repo het openen van pull requests met het workflowtoken toestaan; die instelling wordt hier niet gewijzigd. De workflow in een concept-PR is nog niet actief.
