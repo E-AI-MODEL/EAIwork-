@@ -1298,17 +1298,26 @@ function library(){
   const selected=matches.find(x=>x.id===s.selectedCatalog)||matches[0];
   const count=(group)=>source.filter(x=>x.group===group).length;
   const live=onExecutionServer();
-  const detail=selected?'<div class="contract-definition"><div class="row"><b>'+h(selected.name)+'</b>'+badge(selected.registryStage==='unregistered'?'ontwerp':selected.registryStage)+'</div><p class="muted smalltext">'+h(selected.specialization)+'</p><dl>'+
+  const implementationLabel=x=>!live?'ontwerp':x.implementation?.availability==='selectable'?'inzetbaar':
+    x.implementation?.status==='adapter-linked'?'adapter gevonden':
+    x.implementation?.status==='bounded-component'?'deels gebouwd':
+    x.registryStage!=='unregistered'?x.registryStage:'nog niet gekoppeld';
+  const ref=selected?.implementation?.reference;
+  const codeDetail=ref?'<p class="muted smalltext">'+h(ref.scope)+'</p><dl>'+
+    [['Code',ref.module+' · '+ref.entry],['Bijbehorende test',ref.test],
+      ['Contractversies',(selected.implementation.relatedVersions??[]).map(v=>v.workerId+' '+v.version+' ('+v.stage+')').join(', ')||'Geen geregistreerde versie voor deze route']].map(([l,v])=>'<dt>'+h(l)+'</dt><dd>'+h(v)+'</dd>').join('')+'</dl>':
+    (live?'<p class="muted smalltext">Er is nog geen gecontroleerde codekoppeling voor deze rol.</p>':'');
+  const detail=selected?'<div class="contract-definition"><div class="row"><b>'+h(selected.name)+'</b>'+badge(implementationLabel(selected))+'</div><p class="muted smalltext">'+h(selected.specialization)+'</p><dl>'+
     [['Worker-ID',selected.id],['Fase',selected.group],['Taken',selected.taskKinds.join(", ")],['Voorgestelde modelcapaciteit',selected.suggestedModel],['Benodigde voorzieningen',(selected.requiredCapabilities||[]).join(", ")||'Geen'],['Registratie',selected.registryStage==='unregistered'?'Niet geregistreerd':selected.registryStage],['Versie',selected.version||'Geen'],['Meetseries',live?String(selected.testMeasurements):'Niet beschikbaar'],['Actieve instanties','Niet meetbaar; niet hetzelfde als beschikbaar']].map(([l,v])=>'<dt>'+h(l)+'</dt><dd>'+h(v)+'</dd>').join('')+'</dl>'+
-    '<div class="mt">'+btn('Maak kandidaatcontract','blueprint-contract','primary', 'data-id="'+h(selected.id)+'"')+'</div></div>':'<div class="card pad">Geen specialisatie gevonden.</div>';
-  return header('Workerbibliotheek','Een verzameling mogelijke specialisaties. Er worden geen workers gestart door deze lijst.',btn('Workerregister','nav-registration'))+
-    '<div class="grid cols-4 mb"><div class="card metric"><div class="caption">Ontworpen specialisaties</div><strong>'+source.length+'</strong><small>Geen actieve processen</small></div>'+
+    codeDetail+'<div class="mt">'+btn('Maak kandidaatcontract','blueprint-contract','primary', 'data-id="'+h(selected.id)+'"')+'</div></div>':'<div class="card pad">Geen specialisatie gevonden.</div>';
+  return header('Workerbibliotheek','Bekijk wat is ontworpen, waar code voor bestaat en wat hier inzetbaar is.',btn('Workerregister','nav-registration'))+
+    '<div class="grid cols-4 mb"><div class="card metric"><div class="caption">Ontworpen specialisaties</div><strong>'+(live?(s.liveCatalog?.counts?.blueprints??'—'):source.length)+'</strong><small>Geen actieve processen</small></div>'+
     '<div class="card metric"><div class="caption">Categorieën</div><strong>'+(live?new Set(source.map(w=>w.group)).size:6)+'</strong><small>Ontwerpindeling</small></div>'+
     '<div class="card metric"><div class="caption">Geregistreerd</div><strong>'+(live?(s.liveCatalog?.counts?.registered??'—'):'—')+'</strong><small>'+(live?'Volgens de server':'Niet verbonden')+'</small></div>'+
-    '<div class="card metric"><div class="caption">Actief</div><strong>—</strong><small>Uitvoeringsregistratie ontbreekt</small></div></div>'+
-    '<div class="notice mb">'+(live?(s.liveCatalog?'Ontwerpen uit de lokale serverbibliotheek. Een ontwerp is nog geen actieve worker.':'De serverbibliotheek is nog niet geladen. Er worden geen voorbeeldspecialisaties getoond.'):'Voorbeeldbibliotheek uit de EAIwork-broncode. Contracttoelating en echte tools zijn niet gesimuleerd.')+'</div>'+
+    '<div class="card metric"><div class="caption">Inzetbaar</div><strong>'+(live?(s.liveCatalog?.counts?.selectable??'—'):'—')+'</strong><small>Toegelaten in deze uitvoeromgeving</small></div></div>'+
+    '<div class="notice mb">'+(live?(s.liveCatalog?'Een codekoppeling geeft geen uitvoerrechten. Inzetbaar betekent dat de huidige uitvoeromgeving de vrijgegeven worker kan kiezen.':'De serverbibliotheek is nog niet geladen. Er worden geen voorbeeldspecialisaties getoond.'):'Voorbeeldbibliotheek uit de EAIwork-broncode. Contracttoelating en echte tools zijn niet gesimuleerd.')+'</div>'+
     '<div class="toolbar"><input class="field filter" id="catalogSearch" value="'+h(s.catalogSearch)+'" placeholder="Zoek specialisatie" aria-label="Zoek specialisatie"><select id="catalogGroup" aria-label="Fasefilter">'+groups.map(g=>'<option value="'+h(g)+'" '+(s.catalogGroup===g?'selected':'')+'>'+h(g==='Alle'?'Alle fases':g+' ('+count(g)+')')+'</option>').join('')+'</select><span class="pill">'+matches.length+' van '+source.length+'</span></div>'+
-    '<div class="detail-split"><div class="worker-grid">'+matches.map(x=>'<button class="worker-card '+(x.id===selected?.id?'selected':'')+'" data-action="catalog-select" data-id="'+h(x.id)+'"><div class="row"><span class="worker-name">'+h(x.name)+'</span>'+badge(x.registryStage==='unregistered'?'ontwerp':x.registryStage)+'</div><div class="worker-sub">'+h(x.specialization)+'</div><div class="worker-meta"><span>'+h(x.group)+' · '+h(x.suggestedModel)+'</span><span>'+h(x.taskKinds[0])+'</span></div></button>').join('')+'</div><div class="detail-sidebar">'+section('Specialisatie en contract',detail)+'</div></div>';
+    '<div class="detail-split"><div class="worker-grid">'+matches.map(x=>'<button class="worker-card '+(x.id===selected?.id?'selected':'')+'" data-action="catalog-select" data-id="'+h(x.id)+'"><div class="row"><span class="worker-name">'+h(x.name)+'</span>'+badge(implementationLabel(x))+'</div><div class="worker-sub">'+h(x.specialization)+'</div><div class="worker-meta"><span>'+h(x.group)+' · '+h(x.suggestedModel)+'</span><span>'+h(x.taskKinds[0])+'</span></div></button>').join('')+'</div><div class="detail-sidebar">'+section('Specialisatie en contract',detail)+'</div></div>';
 }
 
 

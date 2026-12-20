@@ -35,3 +35,9 @@ Wanneer een Builder later een patroon uit een andere repository gebruikt, hoort 
 ## Buiten deze wijziging
 
 Automatische accountinventarisatie, duurzame planning op de host, opvolging of sluiten van eerdere voorstellen, nieuwe uitvoerders voor onbekende recepten, generieke Builder en automatisch mergen/publiceren/herstellen zijn niet aangesloten. Een CI-melding opent geen wijziging in een andere repo. Er is nog geen automatische vrijgave voor nieuwe workers. Het dossier van één gepubliceerde revisie is iets anders dan een geslaagde live gebruikstest.
+
+## Van catalogusrol naar uitvoerbare code
+
+De lokale Workerbibliotheek en `worker-inventory` tonen dezelfde codekoppelingen. Een gekoppeld onderdeel vermeldt bronbestand, functie, testbestand en beperking. De eerste zeven koppelingen omvatten de hoofdplanner, herplanner, RepoSearch, lokale TypeScript-codevoorstellen, de vaste Builder-route, afgebakende Docker-tests en registratie van kwaliteitsmetingen. Dit zijn geen zeven nieuw geïnstalleerde workers. De overige 49 catalogusrollen hebben nog geen beoordeelde codekoppeling.
+
+Een taakworker is pas inzetbaar als het bestaande register de juiste versie heeft vrijgegeven en de selector de adapter, voorzieningen en rechten in die uitvoeromgeving aantreft. De rolkaart toont ook de geregistreerde versies van gekoppelde workers. Een los lokaal onderdeel, zoals een planner of een vast Builder-recept, krijgt niet daarom de status van taakworker. De codekoppeling start niets en geeft geen vrijgave.

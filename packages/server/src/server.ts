@@ -1037,7 +1037,10 @@ export function makeServer(cfg: Config) {
           catch{return json(res,503,{error:"local queue unavailable"})}
         }
         if (req.method === "GET" && url.pathname === "/ops/catalog") {
-          try { return json(res, 200, catalogOverview(readableOps())); }
+          try {
+            const current=readableOps();
+            return json(res,200,catalogOverview(current,builtinInventoryForState(current,cfg.repoSearchRoot)));
+          }
           catch { return json(res, 503, { error: "operations journal changed or unavailable" }); }
         }
         if (req.method === "GET" && url.pathname === "/ops/verify") {

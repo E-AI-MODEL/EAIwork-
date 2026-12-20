@@ -1,7 +1,6 @@
 import {randomUUID} from "node:crypto";
 import type {OpsStore} from "./store.ts";
-import {selectWorker, type RuntimeInventory} from "./selector.ts";
-import {WORKER_BLUEPRINTS} from "./catalog.ts";
+import {catalogOverview,selectWorker, type RuntimeInventory} from "./selector.ts";
 import type {OpsState} from "./registry.ts";
 
 import {intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
@@ -27,7 +26,7 @@ export function intakeQueue(state: OpsState, inventory: RuntimeInventory) {
 export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
   const versions=Object.values(state.workerVersions).flatMap(Object.values);
   return {
-    designs:WORKER_BLUEPRINTS.map(b=>({id:b.id,taskKinds:b.taskKinds,model:b.suggestedModel,lifecycle:b.lifecycle})),
+    designs:catalogOverview(state,inventory).workers.filter(b=>b.group!=="maatwerk"),
     workers:versions.map(w=>{
       const c=w.contract;
       const active=state.workers[c.id]?.contract.version===c.version;

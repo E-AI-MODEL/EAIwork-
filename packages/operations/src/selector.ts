@@ -4,6 +4,7 @@
  * and permissions have been confirmed by trusted runtime configuration.
  */
 import { WORKER_BLUEPRINTS, type ModelSize, type WorkerBlueprint } from "./catalog.ts";
+import {catalogLink} from "./catalog-links.ts";
 import type { OpsState, WorkerRecord, QualityMeasurement } from "./registry.ts";
 
 export interface TaskRequirement {
@@ -108,10 +109,33 @@ export function selectWorker(
       matches.length?"register-and-test":"search-and-build",
   };
 }
-export function catalogOverview(state: OpsState) {
+export function catalogOverview(state: OpsState, runtime?:RuntimeInventory) {
+  const availability=(id:string,taskKinds:string[])=>{
+    if(!state.workers[id])return "unregistered";
+    if(!runtime)return "unknown";
+    return taskKinds.some(taskKind=>
+      selectWorker({taskKind},state,runtime).matches.some(m=>m.workerId===id&&m.canConsider))
+      ?"selectable":"not-selectable";
+  };
+  const linked=(id:string,taskKinds:string[])=>{
+    const ref=catalogLink(id);
+    return {
+      status:ref?.mode==="registry-adapter"?"adapter-linked":
+        ref?.mode==="component"?"bounded-component":"no-code-link",
+      reference:ref,
+      availability:availability(id,taskKinds),
+      relatedVersions:(ref?.workerIds??[]).flatMap(workerId=>
+        Object.values(state.workerVersions[workerId]??{}).map(w=>({
+          workerId,version:w.contract.version,stage:w.stage,
+          current:state.workers[workerId]?.contract.version===w.contract.version,
+          suite:w.contract.testSuite,
+          releaseEvidence:w.releaseEvidence??null,
+        }))),
+    };
+  };
   const workers=WORKER_BLUEPRINTS.map(b=>{
     const registered=state.workers[b.id];
-    return {...structuredClone(b),
+    return {...structuredClone(b),implementation:linked(b.id,b.taskKinds),
       registryStage:registered?.stage??"unregistered",
       version:registered?.contract.version??null,
       testMeasurements:registered?state.measurements.filter(m=>m.workerId===b.id&&m.version===registered.contract.version).length:0,
@@ -122,12 +146,15 @@ export function catalogOverview(state: OpsState) {
     .map(r=>({id:r.contract.id,name:r.contract.name,group:"maatwerk" as const,specialization:r.contract.specialization,
       taskKinds:r.contract.taskKinds,suggestedModel:r.contract.modelPolicy.preferred,
       requiredCapabilities:r.contract.tools,lifecycle:"design-only" as const,
-      registryStage:r.stage,version:r.contract.version,
+      registryStage:r.stage,version:r.contract.version,implementation:linked(r.contract.id,r.contract.taskKinds),
       testMeasurements:state.measurements.filter(m=>m.workerId===r.contract.id&&m.version===r.contract.version).length,
       activeInstances:null as number|null}));
   return {workers:[...workers,...extras],counts:{
     blueprints:WORKER_BLUEPRINTS.length,registered:Object.keys(state.workers).length,
     ready:Object.values(state.workers).filter(w=>w.stage==="ready").length,
+    codeLinked:workers.filter(w=>w.implementation.reference!==null).length,
+    withoutCodeLink:workers.filter(w=>w.implementation.reference===null).length,
+    selectable:runtime?[...workers,...extras].filter(w=>w.implementation.availability==="selectable").length:null,
     active:null as number|null,
-  },note:"Workers in de catalogus zijn ontwerpen, geen actieve of geteste processen. Actieve instanties zijn nog niet meetbaar."};
+  },note:"Een codekoppeling geeft geen uitvoerrechten. Inzetbaarheid komt uit het register en de actieve runtime."};
 }
