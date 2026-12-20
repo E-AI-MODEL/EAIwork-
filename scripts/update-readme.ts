@@ -19,6 +19,8 @@ const features=[
     scope:"Builds, tests and admits one fixed local CI worker against its version contract and source hash. It does not repair the target repository."},
   {name:"Worker certificate",file:"packages/operations/src/worker-certificate.ts",test:"tests/worker-certificate.test.ts",
     scope:"Can sign and verify a worker version’s contract, exact source and fixture results with a configured trusted key."},
+  {name:"Live worker coverage check",file:"packages/operations/src/live-worker-coverage.ts",test:"tests/live-worker-coverage.test.ts",
+    scope:"Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready."},
   {name:"Daily GitHub pilot",file:".github/workflows/repo-review.yml",test:"tests/repo-review-checkpoint.test.ts",
     scope:"Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",

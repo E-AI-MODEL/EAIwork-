@@ -40,6 +40,10 @@ jobs:
       - name: Voer de leesproef uit
         env:
           PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
+          WORKER_SIGN_PEM: ${{ secrets.EAI_WORKER_SIGN_PEM }}
+          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+          EAI_REQUIRE_WORKER_CERTIFICATE: '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -48,6 +52,18 @@ jobs:
             test -f .review-journal/worker-events.jsonl
             node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try { if(!s.verify().ok)process.exitCode=1; }finally{s.close()}'
           fi
+          if [[ -z "$EAI_WORKER_ISSUER" || -z "$WORKER_SIGN_PEM" || -z "$WORKER_VERIFY_PEM" ]]; then
+            echo "Worker issuer is not configured. Nothing was run or activated." >&2
+            exit 2
+          fi
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          printf '%s\n' "$WORKER_SIGN_PEM" > "$keys/sign.pem"
+          printf '%s\n' "$WORKER_VERIFY_PEM" > "$keys/verify.pem"
+          unset WORKER_SIGN_PEM WORKER_VERIFY_PEM
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
           rc=0
           node packages/cli/src/eai.ts repo-review examples/repo-review-public.json .review-journal > review-result.json || rc=$?
           if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi

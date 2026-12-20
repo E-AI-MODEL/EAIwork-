@@ -22,6 +22,7 @@ This overview describes what is in this checkout. It is not a live deployment or
 | TypeScript source builder | Generates executable candidates from reviewed text operations and tests the exact source. | [Code](packages/operations/src/source-worker-builder.ts) · [Tests](tests/source-worker-builder.test.ts) |
 | Automatic CI candidate build | Builds, tests and admits one fixed local CI worker against its version contract and source hash. It does not repair the target repository. | [Code](packages/operations/src/ci-source-worker.ts) · [Tests](tests/ci-source-worker.test.ts) |
 | Worker certificate | Can sign and verify a worker version’s contract, exact source and fixture results with a configured trusted key. | [Code](packages/operations/src/worker-certificate.ts) · [Tests](tests/worker-certificate.test.ts) |
+| Live worker coverage check | Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready. | [Code](packages/operations/src/live-worker-coverage.ts) · [Tests](tests/live-worker-coverage.test.ts) |
 | Daily GitHub pilot | Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 

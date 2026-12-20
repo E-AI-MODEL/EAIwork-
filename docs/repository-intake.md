@@ -111,7 +111,7 @@ EAIwork beslist binnen deze ene lokale route zelf: alleen de vastgelegde bronhas
 
 De twee nieuwe broncode-builders kunnen naast `worker.ts`, `contract.json` en het testmanifest ook `certificate.json` uitgeven. Het bewijsstuk tekent de worker-ID, versie, exacte bronbytes en contractinhoud via hun hashes, testsuite en aantal geslaagde fixtures. Het contract bevat het taaktype, invoer, uitvoer en rechten; de concrete opdracht blijft in het journaal. De normale uitvoer bevat geen sleutelgegevens.
 
-Configureer lokaal `EAI_WORKER_ISSUER` en de bestandspaden `EAI_WORKER_SIGN_KEY` en `EAI_WORKER_VERIFY_KEY` naar een apart Ed25519-sleutelpaar voor workers. Gebruik geen sleutel uit het bewijslog of een publieke repository. Met `EAI_REQUIRE_WORKER_CERTIFICATE=1` stopt de opdracht bij ontbrekende sleutelconfiguratie; EAIwork degradeert een bestaande getekende kandidaat niet naar ongetekend. Zonder configuratie is een nieuwe kandidaat expliciet ongetekend. De gedeelde GitHub-proef bevat standaard geen ondertekeningssleutel.
+Configureer lokaal `EAI_WORKER_ISSUER` en de bestandspaden `EAI_WORKER_SIGN_KEY` en `EAI_WORKER_VERIFY_KEY` naar een apart Ed25519-sleutelpaar voor workers. Gebruik geen sleutel uit het bewijslog of een publieke repository. Met `EAI_REQUIRE_WORKER_CERTIFICATE=1` stopt de opdracht bij ontbrekende sleutelconfiguratie; EAIwork degradeert een bestaande getekende kandidaat niet naar ongetekend. Zonder configuratie is een nieuwe kandidaat expliciet ongetekend. De gedeelde GitHub-proef bevat geen ondertekeningssleutel in de repository en vereist afzonderlijke configuratie.
 
 Verifieer een ontvangen pakket tegen een via een vertrouwd kanaal verkregen publieke sleutel, zonder de worker uit te voeren:
 
@@ -120,3 +120,15 @@ node packages/cli/src/eai.ts verify-worker ./worker-bundle eigen-worker-issuer .
 ```
 
 Een veranderde versie, code, testsamenvatting of contract past niet meer bij het originele bewijs. Een geldig certificaat geeft geen extra bevoegdheden, vervangt geen test van productiegedrag en is niet automatisch bewijs dat het algemene register of een andere worker al is aangesloten.
+
+## Controle vóór een live uitrol of merge
+
+`eai live-worker-inventory` toont de eindige uitvoerroutes, onderscheiden per omgeving. Een lokaal contract voor tekstinspectie is geen bewijs voor dezelfde rol op Cloudflare. De ingestelde modelworkers uit een specifiek Node-pack zijn nog apart te inventariseren; zolang dat niet bewezen is, blijft de totale dekking open.
+
+```bash
+node packages/cli/src/eai.ts live-worker-check <commit> <bundles-dir> <trusted-issuer-id> <worker-public-key.pem> <host-public-key.pem>
+```
+
+Per route verwacht de controle <code>bundles-dir/runtime/worker-id/</code> met het getekende workerpakket en een onafhankelijk getekend `live-receipt.json`. Een live waarneming noemt de exacte worker, omgeving, deploy, commit, bron- en contracthash. Een oude, onjuist ondertekende of aan een andere omgeving gekoppelde waarneming telt niet mee. De hostwaarneming gebruikt een andere vertrouwde sleutel dan de Builder. Het commando faalt zolang er bewijs of inventarisatie ontbreekt. Dit voert geen deploy of merge uit en maakt zelf geen live waarnemingen.
+
+De geplande GitHub-proef vereist voor deze beperkte CI-Builder `EAI_WORKER_ISSUER` en de apart geconfigureerde `EAI_WORKER_SIGN_PEM` en `EAI_WORKER_VERIFY_PEM`. De workflow gebruikt die alleen als tijdelijke bestanden tijdens de ronde en bewaart geen sleutel in artifacts. Bij ontbrekende configuratie start de worker niet. Dit is geen automatische installatie van de sleutels en geen vrijgave van andere workers.
