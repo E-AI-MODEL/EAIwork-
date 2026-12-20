@@ -81,3 +81,76 @@ jobs:
             echo 'GitHub Actions heeft de CI-intake met vaste testdata, de broncodebouw, het tijdelijke certificaat, de herstart en de vrijgavecontrole getest.'
             echo 'Dit is geen live-vrijgave, geen accountbrede intake en geen bewijs voor een modelworker.'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Haal actuele openbare CI-opdrachten op
+        id: first_public
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          openssl genpkey -algorithm ED25519 -out "$keys/sign.pem"
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/verify.pem"
+          export EAI_WORKER_ISSUER=github-public-rehearsal
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
+          export EAI_REQUIRE_WORKER_CERTIFICATE=1
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json"
+          node --input-type=module -e '
+            import {appendFileSync,readFileSync} from "node:fs";
+            import assert from "node:assert/strict";
+            const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/first-public.json","utf8"));
+            assert.equal(r.checked.length,2);
+            assert.equal(r.awaitingJobEvidence.length,0);
+            assert.equal(r.reviewed.length,r.candidates.newOutputs.length);
+            if(r.reviewed.length)assert.equal(r.candidates.candidate.certification.state,"signed");
+            appendFileSync(process.env.GITHUB_OUTPUT,"count="+r.reviewed.length+"\n");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,r.reviewed.length
+              ?"\n### Openbare ronde 1\nGeverifieerde mislukte runs met een getekende worker verwerkt: "+r.reviewed.length+".\n"
+              :"\n### Openbare ronde 1\nGeen actuele mislukte pushrun. Geen werkelijk workerresultaat om te hervatten.\n");'
+      - name: Bewaar uitsluitend het openbare proefjournaal
+        if: steps.first_public.outputs.count != '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-rehearsal-checkpoint
+          path: |
+            ${{ runner.temp }}/first-journal/worker-events.head
+            ${{ runner.temp }}/first-journal/worker-events.jsonl
+          if-no-files-found: error
+          retention-days: 1
+      - name: Zet het journaal terug op een nieuw pad
+        if: steps.first_public.outputs.count != '0'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: public-rehearsal-checkpoint
+          path: ${{ runner.temp }}/restored-journal
+      - name: Controleer hervatting zonder dubbeltelling
+        if: steps.first_public.outputs.count != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          openssl genpkey -algorithm ED25519 -out "$keys/sign.pem"
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/verify.pem"
+          export EAI_WORKER_ISSUER=github-public-rehearsal
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
+          export EAI_REQUIRE_WORKER_CERTIFICATE=1
+          cmp "$RUNNER_TEMP/first-journal/worker-events.head" "$RUNNER_TEMP/restored-journal/worker-events.head"
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/restored-journal" > "$RUNNER_TEMP/second-public.json"
+          node --input-type=module -e '
+            import {appendFileSync,readFileSync} from "node:fs";
+            import assert from "node:assert/strict";
+            const load=n=>JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/"+n+"-public.json","utf8"));
+            const first=load("first"), second=load("second");
+            const key=f=>JSON.stringify([f.repository,f.workflow,f.runId,f.commit]);
+            const prior=new Set(first.reviewed.map(x=>key(x.finding)));
+            assert.equal(second.checked.length,2);
+            assert.equal(second.awaitingJobEvidence.length,0);
+            assert.ok(second.candidates.newOutputs.every(x=>!prior.has(key(x))));
+            const seen=second.current.filter(x=>prior.has(key(x.finding))).length;
+            assert.equal(seen,prior.size,"GitHub CI status changed between rounds; restart proof not established");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,"\n### Openbare ronde 2\nCheckpoint uit GitHub hersteld. Dezelfde "+seen+" opdracht(en) opnieuw gezien; geen enkel eerder resultaat opnieuw geschreven.\n");'
