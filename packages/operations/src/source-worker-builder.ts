@@ -1,3 +1,4 @@
+import {persistWorkerProof,type WorkerIssuer} from "./worker-certificate.ts";
 import {createHash} from "node:crypto";
 import {mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -54,7 +55,7 @@ const expected:Record<string,{text:string;words:number;lines:number;characters:n
 };
 const hash=(text:string)=>createHash("sha256").update(text,"utf8").digest("hex");
 
-export async function buildTextWorker(input:unknown,outDir:string){
+export async function buildTextWorker(input:unknown,outDir:string,issuer?:WorkerIssuer){
   const recipe=parseRecipe(input);
   const source=compile(recipe);
   const temp=await mkdtemp(join(tmpdir(),"eai-built-worker-"));
@@ -80,8 +81,15 @@ export async function buildTextWorker(input:unknown,outDir:string){
     // A verified candidate is written once; no replacement, registration or release.
     await mkdir(outDir,{mode:0o700});
     await writeFile(join(outDir,"worker.ts"),checkedBytes,{encoding:"utf8",flag:"wx",mode:0o600});
+    const contract={id:recipe.id,version:recipe.version,name:"Text preparation",specialization:"Normalize or deduplicate text using the checked recipe",
+      taskKinds:["text-prep"],inputSchema:{type:"object",required:["text"],additionalProperties:false,properties:{text:{type:"string",maxLength:12000}}},
+      outputSchema:{type:"object",required:["text","words","lines","characters"],additionalProperties:false,
+        properties:{text:{type:"string"},words:{type:"integer"},lines:{type:"integer"},characters:{type:"integer"}}},
+      tools:[],requestedPermissions:[],modelPolicy:{preferred:"deterministic"},testSuite:SUITE,stopConditions:["invalid-input","fixture-failed"],buildSteps:recipe.steps};
+    const certification=await persistWorkerProof(outDir,contract,checkedBytes,
+      {suite:SUITE,sourceSha256:manifest.sourceSha256,passed:manifest.tests.passed,total:manifest.tests.total},issuer);
     await writeFile(join(outDir,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",
       {encoding:"utf8",flag:"wx",mode:0o600});
-    return manifest;
+    return {...manifest,certification};
   }finally{await rm(temp,{recursive:true,force:true})}
 }

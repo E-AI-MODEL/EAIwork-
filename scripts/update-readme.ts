@@ -17,6 +17,8 @@ const features=[
     scope:"Generates executable candidates from reviewed text operations and tests the exact source."},
   {name:"Automatic CI candidate build",file:"packages/operations/src/ci-source-worker.ts",test:"tests/ci-source-worker.test.ts",
     scope:"Builds, tests and admits one fixed local CI worker against its version contract and source hash. It does not repair the target repository."},
+  {name:"Worker certificate",file:"packages/operations/src/worker-certificate.ts",test:"tests/worker-certificate.test.ts",
+    scope:"Can sign and verify a worker version’s contract, exact source and fixture results with a configured trusted key."},
   {name:"Daily GitHub pilot",file:".github/workflows/repo-review.yml",test:"tests/repo-review-checkpoint.test.ts",
     scope:"Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",

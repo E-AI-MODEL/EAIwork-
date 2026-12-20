@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {createPublicKey} from "node:crypto";
+import {verifyWorkerBundle,workerIssuerFromEnvironment} from "../../operations/src/worker-certificate.ts";
 import {join} from "node:path";
 import {executeCiCandidate} from "../../operations/src/ci-source-worker.ts";
 import { readFileSync } from "node:fs";
@@ -97,7 +99,9 @@ if (cmd === "lint-pack") {
     }finally{ops.close();}
   }
 } else if (cmd==="build-worker" && args.length===2) {
-  console.log(JSON.stringify(await buildTextWorker(readJson(args[0]),args[1]),null,2));
+  console.log(JSON.stringify(await buildTextWorker(readJson(args[0]),args[1],await workerIssuerFromEnvironment(process.env)),null,2));
+} else if(cmd==="verify-worker"&&args.length===3){
+  console.log(JSON.stringify(await verifyWorkerBundle(args[0],args[1],createPublicKey(readFileSync(args[2]))),null,2));
 } else if (cmd==="repo-discover" && args.length===1) {
   const result=await discoverAccountRepositories(readJson(args[0]),{token:process.env.EAI_INTAKE_READ_TOKEN});
   console.log(JSON.stringify(result,null,2));
@@ -105,6 +109,7 @@ if (cmd === "lint-pack") {
 } else if ((cmd==="repo-intake"&&args.length===2)||(cmd==="repo-review"&&
     (args.length===2||args.length===4&&args[2]==="--watch-minutes"))) {
   const run=cmd==="repo-review"?reviewRepositories:collectRepoIntake;
+  const issuer=cmd==="repo-review"?await workerIssuerFromEnvironment(process.env):undefined;
   const round=async()=>{
     const ops=new OpsStore(args[1]);
     try{
@@ -116,7 +121,7 @@ if (cmd === "lint-pack") {
         const result=await reviewAccount(ops,config,options);
         const candidates=await executeCiCandidate(ops,(result.review?.current??[]).map(r=>({
           finding:r.finding,jobIds:r.failedJobs.map(j=>j.id),
-        })),join(args[1],"candidates"));
+        })),join(args[1],"candidates"),issuer);
         console.log(JSON.stringify({...result,candidates},null,2));
         if(args.length===2&&result.partial)process.exitCode=1;
       }else{
@@ -124,7 +129,7 @@ if (cmd === "lint-pack") {
         if("current" in result){
           const candidates=await executeCiCandidate(ops,result.current.map(r=>({
             finding:r.finding,jobIds:r.failedJobs.map(j=>j.id),
-          })),join(args[1],"candidates"));
+          })),join(args[1],"candidates"),issuer);
           console.log(JSON.stringify({...result,candidates},null,2));
         }else console.log(JSON.stringify(result,null,2));
         if(args.length===2&&(result.checked.some(r=>r.status==="unavailable")||

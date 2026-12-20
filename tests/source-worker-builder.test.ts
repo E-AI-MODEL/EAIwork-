@@ -19,7 +19,10 @@ test("builder reproduces the checked-in executable candidate and can run the exa
     assert.deepEqual(result.requestedPermissions,[]);
     const code=await readFile(join(out,"worker.ts"),"utf8");
     assert.equal(code,await readFile(new URL("../examples/text-review-worker/worker.ts",import.meta.url),"utf8"));
-    assert.deepEqual(result,JSON.parse(await readFile(new URL("../examples/text-review-worker/manifest.json",import.meta.url),"utf8")));
+    const {certification,...manifest}=result;
+    assert.equal(certification.state,"unsigned");
+    assert.deepEqual(manifest,JSON.parse(await readFile(new URL("../examples/text-review-worker/manifest.json",import.meta.url),"utf8")));
+    assert.equal(await readFile(join(out,"contract.json"),"utf8"),await readFile(new URL("../examples/text-review-worker/contract.json",import.meta.url),"utf8"));
     assert.equal(result.sourceSha256,createHash("sha256").update(code).digest("hex"));
     const worker=await import(pathToFileURL(join(out,"worker.ts")).href);
     assert.deepEqual(worker.run({text:"  Cijfers   per klas\r\nCijfers per klas\r\nLeerlingen"}),{

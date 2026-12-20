@@ -1,3 +1,4 @@
+import {persistWorkerProof,type WorkerIssuer} from "./worker-certificate.ts";
 import {deepStrictEqual,throws} from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {lstat,mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
@@ -39,7 +40,7 @@ const fixture:Input={finding:{
   repository:"Sample/Repo",workflow:"ci.yml",commit:"a".repeat(40),runId:18,kind:"ci-report",
 },jobIds:[71,9]};
 
-async function verifyCandidate(outRoot:string){
+async function verifyCandidate(outRoot:string,issuer?:WorkerIssuer){
   const source=compile();
   const sourceSha256=createHash("sha256").update(source).digest("hex");
   if(sourceSha256!==CI_WORKER_POLICY.sourceSha256)throw new Error("generated CI source differs from the release policy");
@@ -75,12 +76,15 @@ async function verifyCandidate(outRoot:string){
         throw new Error("stored candidate differs from the verified generation; it was not used");
     }
     // The imported module was compiled and tested here; cached files are never executed.
-    return {manifest,run};
+    const certification=await persistWorkerProof(dir,ciWorkerContract(),bytes,{
+      suite:manifest.suite,sourceSha256,passed:manifest.passed,total:manifest.passed,
+    },issuer);
+    return {manifest,run,certification};
   }finally{await rm(temp,{recursive:true,force:true})}
 }
 
 const identity=(f:RepoIntakeFinding)=>JSON.stringify([f.repository.toLowerCase(),f.workflow,f.runId,f.commit]);
-export async function executeCiCandidate(store:OpsStore,current:readonly Input[],outRoot:string){
+export async function executeCiCandidate(store:OpsStore,current:readonly Input[],outRoot:string,issuer?:WorkerIssuer){
   if(!store.verify().ok)throw new Error("unverified operations journal");
   const history=store.snapshot().history.map(x=>x.event);
   const completed=new Set(history.flatMap(e=>e.type==="intake.candidate-output"?[identity(e.finding)]:[]));
@@ -119,7 +123,7 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
         });
         if(exists){
           if(!(await lstat(outRoot)).isDirectory())throw new Error("candidate location must be a directory");
-          await verifyCandidate(outRoot);
+          await verifyCandidate(outRoot,issuer);
         }
       }catch(e){hold("CI candidate differs from the approved source or fixture baseline");throw e}
     }
@@ -128,9 +132,9 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
   await mkdir(outRoot,{recursive:true,mode:0o700});
   if(!(await lstat(outRoot)).isDirectory())throw new Error("candidate location must be a directory");
   let checked:Awaited<ReturnType<typeof verifyCandidate>>;
-  try{checked=await verifyCandidate(outRoot)}
+  try{checked=await verifyCandidate(outRoot,issuer)}
   catch(e){hold("CI candidate differs from the approved source or fixture baseline");throw e}
-  const {manifest,run}=checked;
+  const {manifest,run,certification}=checked;
   if(!prior)emit({type:"worker.register",contract});
   const recorded=store.snapshot();
   if(!recorded.measurements.some(m=>m.workerId===contract.id&&m.version===contract.version&&m.evidenceRef===CI_WORKER_EVIDENCE)){
@@ -158,5 +162,5 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
       }});
     newOutputs.push(output);
   }
-  return {newOutputs,candidate:manifest};
+  return {newOutputs,candidate:{...manifest,certification}};
 }

@@ -75,6 +75,8 @@ jobs:
           path: |
             .review-journal/candidates/**/worker.ts
             .review-journal/candidates/**/manifest.json
+            .review-journal/candidates/**/contract.json
+            .review-journal/candidates/**/certificate.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30

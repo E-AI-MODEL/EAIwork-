@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import {access,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync} from "node:crypto";
 import {OpsStore} from "../packages/operations/src/store.ts";
 import {CI_SOURCE_CANDIDATE,type RepoIntakeFinding} from "../packages/operations/src/intake-record.ts";
 import {executeCiCandidate} from "../packages/operations/src/ci-source-worker.ts";
 import {reviewRepositories} from "../packages/operations/src/ci-triage.ts";
+import {verifyWorkerBundle} from "../packages/operations/src/worker-certificate.ts";
 import {builtinInventory} from "../packages/operations/src/execution.ts";
 
 const repository="Owner/Repo",workflow="ci.yml",commit="a".repeat(40);
@@ -34,7 +35,10 @@ test("current CI evidence triggers an actual candidate build and exact-source ex
   let store=new OpsStore(ops);
   try{
     const first=await reviewRepositories(store,config,options(60));
-    const built=await executeCiCandidate(store,toInputs(first),out);
+    const issuer={id:"test-ci-issuer",...generateKeyPairSync("ed25519")};
+    const built=await executeCiCandidate(store,toInputs(first),out,issuer);
+    assert.equal(built.candidate?.certification.state,"signed");
+    assert.equal((await verifyWorkerBundle(join(out,"ci-job-brief-1.0.0"),issuer.id,issuer.publicKey)).workerId,"ci-job-brief");
     assert.equal(built.candidate?.passed,5);
     assert.deepEqual(built.newOutputs[0].jobs.map(j=>j.id),jobs);
     assert.equal(built.newOutputs[0].commit,commit);
@@ -43,7 +47,7 @@ test("current CI evidence triggers an actual candidate build and exact-source ex
     assert.deepEqual(store.snapshot().history.map(x=>x.event.type),["intake.observe","intake.triaged","worker.register","quality.record","worker.release","intake.candidate-output"]);
     store.close();store=new OpsStore(ops);
     const repeated=await reviewRepositories(store,config,options(60));
-    assert.deepEqual(await executeCiCandidate(store,toInputs(repeated),out),{newOutputs:[],candidate:null});
+    assert.deepEqual(await executeCiCandidate(store,toInputs(repeated),out,issuer),{newOutputs:[],candidate:null});
     assert.equal(store.verify().entries,6);
     assert.equal(store.snapshot().workers["ci-job-brief"].stage,"ready");
   }finally{store.close();await rm(directory,{force:true,recursive:true})}
