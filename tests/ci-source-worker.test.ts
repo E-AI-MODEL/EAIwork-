@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {OpsStore} from "../packages/operations/src/store.ts";
 import {CI_SOURCE_CANDIDATE,type RepoIntakeFinding} from "../packages/operations/src/intake-record.ts";
-import {executeCiCandidate} from "../packages/operations/src/ci-source-worker.ts";
+import {executeCiCandidate,planRepositoryWorker} from "../packages/operations/src/ci-source-worker.ts";
 import {reviewRepositories} from "../packages/operations/src/ci-triage.ts";
 import {verifyWorkerBundle} from "../packages/operations/src/worker-certificate.ts";
 import {builtinInventory} from "../packages/operations/src/execution.ts";
@@ -86,4 +86,22 @@ test("the automatic policy cannot register another contract or grant itself writ
   assert.throws(()=>applyOps(registered,{id:"release",at:"2026-12-20T23:00:01Z",actor,event:{
     type:"worker.release",id:contract.id,version:contract.version,evidenceRef:"untested",
   }}),/cannot release another version or contract/);
+});
+
+test("planner builds a missing admitted worker, reuses it on new evidence, and waits otherwise",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"eai-worker-planner-"));
+  const out=join(directory,"candidates"),store=new OpsStore(join(directory,"ops"));
+  try{
+    assert.deepEqual(planRepositoryWorker(store.snapshot(),"unknown",true),{action:"wait",reason:"no-reviewed-recipe"});
+    assert.deepEqual(planRepositoryWorker(store.snapshot(),"ci-job-brief",false),{action:"wait",reason:"no-verified-pending-input"});
+    const plans:string[]=[];
+    const first=await reviewRepositories(store,config,options(60));
+    await executeCiCandidate(store,toInputs(first),out,undefined,p=>plans.push(p.action));
+    const later=await reviewRepositories(store,config,options(61));
+    await executeCiCandidate(store,toInputs(later),out,undefined,p=>plans.push(p.action));
+    await executeCiCandidate(store,toInputs(later),out,undefined,p=>plans.push(p.action));
+    assert.deepEqual(plans,["build-reviewed-recipe","use-registered","wait"]);
+    assert.equal(store.snapshot().history.filter(e=>e.event.type==="worker.register").length,1);
+    assert.equal(store.snapshot().history.filter(e=>e.event.type==="intake.candidate-output").length,2);
+  }finally{store.close();await rm(directory,{force:true,recursive:true})}
 });

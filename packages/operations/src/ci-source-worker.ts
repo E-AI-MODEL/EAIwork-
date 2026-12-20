@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {CI_SOURCE_CANDIDATE,intakeFindingValid,validJobIds,type RepoIntakeFinding} from "./intake-record.ts";
 import {CI_WORKER_POLICY,CI_WORKER_EVIDENCE,ciWorkerContract,isCiWorkerContract} from "./ci-worker-contract.ts";
-import type {OpsEvent} from "./registry.ts";
+import type {OpsEvent,OpsState} from "./registry.ts";
 import type {OpsStore} from "./store.ts";
 
 type Input={finding:RepoIntakeFinding;jobIds:number[]};
@@ -84,7 +84,28 @@ async function verifyCandidate(outRoot:string,issuer?:WorkerIssuer){
 }
 
 const identity=(f:RepoIntakeFinding)=>JSON.stringify([f.repository.toLowerCase(),f.workflow,f.runId,f.commit]);
-export async function executeCiCandidate(store:OpsStore,current:readonly Input[],outRoot:string,issuer?:WorkerIssuer){
+/** Plans only repository maintenance routes actually admitted in this runtime. */
+export function planRepositoryWorker(state:OpsState,taskKind:string,hasVerifiedPendingInput:boolean){
+  if(taskKind!=="ci-job-brief")return {action:"wait",reason:"no-reviewed-recipe"} as const;
+  const prior=state.workers[CI_SOURCE_CANDIDATE.id];
+  if(prior&&(!isCiWorkerContract(prior.contract)||!["candidate","ready"].includes(prior.stage)))
+    return {action:"wait",reason:"worker-policy-blocked"} as const;
+  if(prior?.stage==="ready"&&(prior.releaseEvidence!==CI_WORKER_EVIDENCE||
+    !state.history.some(({actor,event})=>actor.kind==="check"&&actor.id===CI_WORKER_POLICY.actor&&
+      event.type==="worker.release"&&event.id===prior.contract.id&&event.version===prior.contract.version&&
+      event.evidenceRef===CI_WORKER_EVIDENCE)))
+    return {action:"wait",reason:"release-evidence-missing"} as const;
+  if(prior&&Object.values(state.defects??{}).some(d=>d.workerId===prior.contract.id&&
+    d.version===prior.contract.version&&(d.state==="open"||d.state==="human-required")))
+    return {action:"wait",reason:"open-worker-defect"} as const;
+  if(!hasVerifiedPendingInput)return {action:"wait",reason:"no-verified-pending-input"} as const;
+  if(prior?.stage==="ready")return {action:"use-registered",worker:CI_SOURCE_CANDIDATE.id} as const;
+  if(prior)return {action:"test-existing-candidate",worker:CI_SOURCE_CANDIDATE.id} as const;
+  return {action:"build-reviewed-recipe",worker:CI_SOURCE_CANDIDATE.id} as const;
+}
+export type RepositoryWorkerPlan=ReturnType<typeof planRepositoryWorker>;
+
+export async function executeCiCandidate(store:OpsStore,current:readonly Input[],outRoot:string,issuer?:WorkerIssuer,onPlan?:(plan:RepositoryWorkerPlan)=>void){
   if(!store.verify().ok)throw new Error("unverified operations journal");
   const history=store.snapshot().history.map(x=>x.event);
   const completed=new Set(history.flatMap(e=>e.type==="intake.candidate-output"?[identity(e.finding)]:[]));
@@ -107,11 +128,13 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
     const current=store.snapshot().workers[contract.id];
     if(current&&current.stage==="ready")emit({type:"worker.quarantine",id:contract.id,reason});
   };
-  if(prior&&(!isCiWorkerContract(prior.contract)||prior.stage==="quarantined"||prior.stage==="disabled")){
-    hold("CI worker contract drift");
-    throw new Error("CI worker release is blocked; review the stored contract and status");
+  const plan=planRepositoryWorker(store.snapshot(),"ci-job-brief",pending.size>0);
+  onPlan?.(plan);
+  if(plan.action==="wait"&&plan.reason!=="no-verified-pending-input"){
+    hold("CI worker release blocked: "+plan.reason);
+    throw new Error("CI worker release is blocked: "+plan.reason);
   }
-  if(!pending.size){
+  if(plan.action==="wait"){
     if(prior?.stage==="ready"){
       try{
         if(createHash("sha256").update(compile()).digest("hex")!==CI_WORKER_POLICY.sourceSha256)
@@ -135,7 +158,7 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
   try{checked=await verifyCandidate(outRoot,issuer)}
   catch(e){hold("CI candidate differs from the approved source or fixture baseline");throw e}
   const {manifest,run,certification}=checked;
-  if(!prior)emit({type:"worker.register",contract});
+  if(plan.action==="build-reviewed-recipe")emit({type:"worker.register",contract});
   const recorded=store.snapshot();
   if(!recorded.measurements.some(m=>m.workerId===contract.id&&m.version===contract.version&&m.evidenceRef===CI_WORKER_EVIDENCE)){
     emit({type:"quality.record",measurement:{
