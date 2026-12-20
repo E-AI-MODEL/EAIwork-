@@ -1,0 +1,6 @@
+{
+  "repositories": [
+    {"repository":"E-AI-MODEL/EAIwork-","workflow":"pr-backlog-audit.yml"},
+    {"repository":"E-AI-MODEL/EAIhome","workflow":"ci.yml"}
+  ]
+}

@@ -1,0 +1,68 @@
+name: EAIwork repo-review
+on:
+  schedule:
+    - cron: '13 4 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: eaiwork-repo-review-checkpoint
+  cancel-in-progress: false
+
+jobs:
+  public-pilot:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Zoek het vorige betrouwbare journaal
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/repo-review-checkpoint.ts
+      - name: Herstel alleen het journaal van deze workflow
+        if: steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run_id }}
+          name: repo-review-journal
+          path: .review-journal
+      - name: Voer de leesproef uit
+        env:
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$PREVIOUS_RUN_ID" ]]; then
+            test -f .review-journal/worker-events.head
+            test -f .review-journal/worker-events.jsonl
+            node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try { if(!s.verify().ok)process.exitCode=1; }finally{s.close()}'
+          fi
+          rc=0
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json .review-journal > review-result.json || rc=$?
+          if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));if(!Array.isArray(r.checked)||r.checked.length!==2||!Array.isArray(r.reviewed)||!Array.isArray(r.awaitingJobEvidence))process.exit(2);console.log(JSON.stringify({checked:r.checked.map(x=>({repository:x.repository,status:x.status})),new:r.reviewed.length,openEvidence:r.awaitingJobEvidence.length}));'
+          test -f .review-journal/worker-events.head
+          touch .review-journal/worker-events.jsonl
+          node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try{if(!s.verify().ok)process.exitCode=1;}finally{s.close()}'
+          if [[ "$rc" -ne 0 ]]; then echo "::warning::Onvolledige leesronde. Het geverifieerde journaal blijft bewaard."; fi
+      - name: Bewaar het geverifieerde journaal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repo-review-journal
+          path: |
+            .review-journal/worker-events.head
+            .review-journal/worker-events.jsonl
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

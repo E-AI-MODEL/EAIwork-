@@ -1,0 +1,44 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {priorRun,checkpointAvailable} from "../scripts/repo-review-checkpoint.ts";
+
+const context={repository:"E-AI-MODEL/EAIwork-",ref:"refs/heads/main",runNumber:7,runAttempt:1};
+const run=(id:number,run_number:number,extra={})=>({id,run_number,head_branch:"main",
+  head_repository:{full_name:context.repository},event:"schedule",status:"completed",conclusion:"success",...extra});
+
+test("checkpoint selection uses the newest prior successful own main run, never a fork or PR",()=>{
+  assert.equal(priorRun([
+    run(75,7),run(86,6,{head_repository:{full_name:"Someone/Copy"}}),
+    run(87,6,{event:"pull_request"}),run(88,6,{head_branch:"working"}),
+    run(89,6,{conclusion:"failure"}),run(20,2),run(45,5,{event:"workflow_dispatch"}),
+  ],context),45);
+  assert.throws(()=>priorRun([run(7,7)],context),/not found/);
+  assert.throws(()=>priorRun([], {...context,runAttempt:2}),/invalid/);
+  assert.equal(priorRun([run(1,1)],{...context,runNumber:1}),null);
+  assert.throws(()=>priorRun([], {...context,ref:"refs/heads/work"}),/invalid/);
+});
+
+test("a missing, expired, wrong-name, oversized or ambiguous checkpoint cannot bootstrap another run",()=>{
+  const artifact={id:123,name:"repo-review-journal",expired:false,size_in_bytes:1000};
+  assert.equal(checkpointAvailable([artifact]),true);
+  assert.equal(checkpointAvailable([]),false);
+  assert.equal(checkpointAvailable([{...artifact,expired:true}]),false);
+  assert.equal(checkpointAvailable([{...artifact,name:"test-build"}]),false);
+  assert.equal(checkpointAvailable([{...artifact,size_in_bytes:8_000_001}]),false);
+  assert.equal(checkpointAvailable([artifact,{...artifact,id:222,expired:true}]),false);
+});
+
+test("scheduled pilot is main-only, reads GitHub and brings forward only the operations journal",()=>{
+  const y=readFileSync(new URL("../.github/workflows/repo-review.yml",import.meta.url),"utf8");
+  assert.match(y,/cron: '13 4 \* \* \*'/);
+  assert.match(y,/contents: read\s+actions: read/);
+  assert.match(y,/github\.repository == 'E-AI-MODEL\/EAIwork-' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(y,/cancel-in-progress: false/);
+  assert.match(y,/path: \|\s+\.review-journal\/worker-events\.head\s+\.review-journal\/worker-events\.jsonl/);
+  assert.match(y,/persist-credentials: false/);
+  assert.doesNotMatch(y,/pull_request_target|write:|secrets\.|git push/);
+  const uses=y.split("\n").filter(l=>l.includes("uses:"));
+  assert.equal(uses.length,4);
+  assert.ok(uses.every(l=>/@[0-9a-f]{40}(?:\s|$)/.test(l)));
+});
