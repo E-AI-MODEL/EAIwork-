@@ -57,3 +57,27 @@ jobs:
           grep -q '^# fail 0$' docker-smoke.tap
       # The actual coding model is required in the separate first-product-proof workflow.
       # This job checks Docker isolation only and must not claim a model-built product.
+
+  github-worker-rehearsal:
+    # Hosted PR proof only. No deployment, production secrets or provider calls.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Controleer GitHub-intake, bouwen, herstart en vrijgave
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/ci-source-worker.test.ts tests/repo-review-checkpoint.test.ts tests/live-worker-coverage.test.ts | tee rehearsal.tap
+          grep -q '^# skipped 0$' rehearsal.tap
+          {
+            echo '## EAIwork zonder Cloudflare: PR-proef'
+            echo 'GitHub Actions heeft de CI-intake met vaste testdata, de broncodebouw, het tijdelijke certificaat, de herstart en de vrijgavecontrole getest.'
+            echo 'Dit is geen live-vrijgave, geen accountbrede intake en geen bewijs voor een modelworker.'
+          } >> "$GITHUB_STEP_SUMMARY"
