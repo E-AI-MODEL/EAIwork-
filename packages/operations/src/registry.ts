@@ -1,4 +1,4 @@
-import {intakeFindingValid,type RepoIntakeFinding} from "./intake-record.ts";
+import {CI_TRIAGE_VERSION,intakeFindingValid,type RepoIntakeFinding} from "./intake-record.ts";
 import { applyMissionEvent, type MissionEvent, type MissionRecord } from "./missions.ts";
 import {safeDashboardContract} from "./csv-dashboard.ts";
 /**
@@ -69,6 +69,7 @@ export interface Defect {
 export type OpsEvent =
   | MissionEvent
   | {type:"intake.observe"; finding:RepoIntakeFinding}
+  | {type:"intake.triaged"; finding:RepoIntakeFinding; workerVersion:typeof CI_TRIAGE_VERSION; outcome:"needs-investigation"; jobIds:number[]}
   | { type: "code.activity"; proposalId:string; action:"proposed"|"imported"|"tested"|"suite-tested"|"apply-started"|"applied"|"restore-started"|"restored"|"aborted";
       path:string; sourceSha256:string; replacementSha256:string;
       result:"review-required"|"legacy-unverified"|"passed"|"failed"|"unavailable"|"pending"|"applied"|"restored"|"aborted";
@@ -136,7 +137,7 @@ function transitionOps(
   const qualityEvent=e.type==="quality.record";
   const codeEvent=e.type==="code.activity";
   const projectEvent=e.type==="project.check.record";
-  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent||e.type==="intake.observe";
+  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent||e.type==="intake.observe"||e.type==="intake.triaged";
   // A mission event can only change one mission; copy the dictionary and that
   // one record, not every unrelated mission and all its task results.
   const copyAffectedMission=():OpsState["missions"]=>{
@@ -165,6 +166,19 @@ function transitionOps(
     if(current.history.some(({event})=>event.type==="intake.observe"&&
       event.finding.repository.toLowerCase()===f.repository.toLowerCase()&&
       event.finding.workflow===f.workflow&&event.finding.runId===f.runId))fail("intake observation already recorded");
+  } else if(e.type==="intake.triaged"){
+    if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:ci-triage"||
+       Object.keys(e).length!==5||!intakeFindingValid(e.finding)||
+       e.workerVersion!==CI_TRIAGE_VERSION||e.outcome!=="needs-investigation"||
+       !Array.isArray(e.jobIds)||e.jobIds.length<1||e.jobIds.length>100||
+       e.jobIds.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(e.jobIds).size!==e.jobIds.length)
+      fail("invalid CI triage record");
+    const f=e.finding;
+    const same=(g:RepoIntakeFinding)=>g.repository.toLowerCase()===f.repository.toLowerCase()&&
+      g.workflow===f.workflow&&g.runId===f.runId&&g.commit===f.commit;
+    if(!current.history.some(({event})=>event.type==="intake.observe"&&same(event.finding))||
+        current.history.some(({event})=>event.type==="intake.triaged"&&same(event.finding)))
+      fail("CI triage requires an unprocessed exact intake observation");
   } else if(e.type==="project.check.record"){
     // Deliberately no separate project state: the existing durable operations
     // journal is the source of truth. No source contents or user tokens stored.

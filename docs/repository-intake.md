@@ -41,3 +41,21 @@ Automatische accountinventarisatie, duurzame planning op de host, opvolging of s
 De lokale Workerbibliotheek en `worker-inventory` tonen dezelfde codekoppelingen. Een gekoppeld onderdeel vermeldt bronbestand, functie, testbestand en beperking. De eerste zeven koppelingen omvatten de hoofdplanner, herplanner, RepoSearch, lokale TypeScript-codevoorstellen, de vaste Builder-route, afgebakende Docker-tests en registratie van kwaliteitsmetingen. Dit zijn geen zeven nieuw geïnstalleerde workers. De overige 49 catalogusrollen hebben nog geen beoordeelde codekoppeling.
 
 Een taakworker is pas inzetbaar als het bestaande register de juiste versie heeft vrijgegeven en de selector de adapter, voorzieningen en rechten in die uitvoeromgeving aantreft. De rolkaart toont ook de geregistreerde versies van gekoppelde workers. Een los lokaal onderdeel, zoals een planner of een vast Builder-recept, krijgt niet daarom de status van taakworker. De codekoppeling start niets en geeft geen vrijgave.
+
+## Repo-review: intake en eerste worker in één ronde
+
+```bash
+node packages/cli/src/eai.ts repo-review ./intake.json ./intake-ops
+```
+
+EAIwork haalt de status op en geeft uitsluitend de nu nog zichtbare mislukte run automatisch door aan de ingebouwde `ci-triage`-worker. Die controleert de [GitHub-jobstatus](https://docs.github.com/en/rest/actions/workflow-jobs), negeert vrije tekst en legt eenmalig links naar de mislukte jobs vast. Job-ID, run en commit moeten aantoonbaar bij elkaar horen. Bij ontbrekende of onvolledige jobstatus blijft het onderzoek open. De worker beweert niet de oorzaak te kennen, leest geen logs en schrijft niet naar GitHub. Een onderbroken ronde kan worden afgemaakt zodra dezelfde mislukking opnieuw is vastgesteld. Als GitHub niet bereikbaar is, wordt een oude waarneming niet alsnog als actueel behandeld.
+
+`worker-inventory` toont hoeveel waarnemingen deze ingebouwde route heeft afgehandeld. Het is een vaste, beperkte worker, geen automatisch vrijgegeven model of generieke Builder. Met `repo-intake` blijft de losse leesproef beschikbaar. Er staat nog geen tijdschema aan op een draaiende host en er wordt niet gemerged of gepubliceerd.
+
+Laat dezelfde repo-eigen routine periodiek draaien op een aangesloten host:
+
+```bash
+node packages/cli/src/eai.ts repo-review ./intake.json ./intake-ops --watch-minutes 1440
+```
+
+De eerste ronde start meteen; een volgende begint pas na afronding en het ingestelde interval. Gebruik één proces en hetzelfde blijvende operationslog. Een leesfout wordt per repository zichtbaar; bij een fout met het journal stopt het proces. Geen extra schrijftoegang voor GitHub nodig. Deze modus is onderdeel van EAIwork, maar is met deze PR nog niet aangezet op een host.

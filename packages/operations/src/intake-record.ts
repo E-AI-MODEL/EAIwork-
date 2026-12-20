@@ -1,3 +1,5 @@
+export const CI_TRIAGE_VERSION="1.0.0" as const;
+
 export type RepoIntakeFinding = {
   repository: string;
   workflow: string;

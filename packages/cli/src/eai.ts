@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
+import {reviewLoop} from "../../operations/src/repo-review-loop.ts";
+import {reviewRepositories} from "../../operations/src/ci-triage.ts";
 import {collectRepoIntake,workerDirectory} from "../../operations/src/repo-intake.ts";
 import {builtinInventoryForState} from "../../operations/src/execution.ts";
 import { OpsStore } from "../../operations/src/store.ts";
@@ -90,15 +92,27 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
-} else if (cmd === "repo-intake" && args.length === 2) {
-  const ops=new OpsStore(args[1]);
-  try{
-    const result=await collectRepoIntake(ops,readJson(args[0]),{
-      token:process.env.EAI_INTAKE_READ_TOKEN,inventory:builtinInventoryForState(ops.snapshot()),
-    });
-    console.log(JSON.stringify(result,null,2));
-    if(result.checked.some(r=>r.status==="unavailable"))process.exitCode=1;
-  }finally{ops.close()}
+} else if ((cmd==="repo-intake"&&args.length===2)||(cmd==="repo-review"&&
+    (args.length===2||args.length===4&&args[2]==="--watch-minutes"))) {
+  const run=cmd==="repo-review"?reviewRepositories:collectRepoIntake;
+  const round=async()=>{
+    const ops=new OpsStore(args[1]);
+    try{
+      const result=await run(ops,readJson(args[0]),{
+        token:process.env.EAI_INTAKE_READ_TOKEN,inventory:builtinInventoryForState(ops.snapshot()),
+      });
+      console.log(JSON.stringify(result,null,2));
+      if(args.length===2&&result.checked.some(r=>r.status==="unavailable"))process.exitCode=1;
+    }finally{ops.close()}
+  };
+  if(args.length===2)await round();
+  else{
+    const controller=new AbortController();
+    const stop=()=>controller.abort();
+    process.once("SIGINT",stop);process.once("SIGTERM",stop);
+    try{await reviewLoop(Number(args[3]),round,controller.signal)}
+    finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop)}
+  }
 } else if (cmd === "worker-inventory" && args.length === 1) {
   const ops=new OpsStore(args[0]);
   try{

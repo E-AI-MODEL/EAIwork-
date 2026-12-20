@@ -3,14 +3,16 @@ import type {OpsStore} from "./store.ts";
 import {catalogOverview,selectWorker, type RuntimeInventory} from "./selector.ts";
 import type {OpsState} from "./registry.ts";
 
-import {intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
+import {CI_TRIAGE_VERSION,intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
 const key = (f: RepoIntakeFinding) => f.repository.toLowerCase()+":"+f.workflow+":"+f.runId;
 
 /** Observations are typed evidence, not commands from issues, logs or pull requests. */
 export function intakeQueue(state: OpsState, inventory: RuntimeInventory) {
+  const triaged=new Set(state.history.flatMap(({event})=>event.type==="intake.triaged"?[key(event.finding)]:[]));
   return state.history.flatMap(({event})=>{
     if(event.type!=="intake.observe")return [];
     const f=event.finding;
+    if(triaged.has(key(f)))return [{...f,id:key(f),disposition:"triaged",workerId:"ci-triage"}];
     const selection=selectWorker({taskKind:f.kind},state,inventory);
     const registered=selection.matches.filter(m=>m.stage!=="design-only");
     const disposition=selection.selectedWorkerId?"worker-available":
@@ -26,6 +28,10 @@ export function intakeQueue(state: OpsState, inventory: RuntimeInventory) {
 export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
   const versions=Object.values(state.workerVersions).flatMap(Object.values);
   return {
+    native:[{
+      id:"ci-triage",version:CI_TRIAGE_VERSION,entry:"repo-review",
+      finished:state.history.filter(e=>e.event.type==="intake.triaged"&&e.event.workerVersion===CI_TRIAGE_VERSION).length,
+    }],
     designs:catalogOverview(state,inventory).workers.filter(b=>b.group!=="maatwerk"),
     workers:versions.map(w=>{
       const c=w.contract;
@@ -43,8 +49,8 @@ export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
   };
 }
 
-type Config={repositories:{repository:string;workflow:string}[]};
-function validateConfig(config:Config) {
+export type RepoIntakeConfig={repositories:{repository:string;workflow:string}[]};
+function validateConfig(config:RepoIntakeConfig) {
   if(!config||typeof config!=="object"||Object.keys(config).length!==1||
      !Array.isArray(config.repositories)||!config.repositories.length||config.repositories.length>200)
     throw new Error("configure 1 to 200 repository/workflow pairs");
@@ -59,16 +65,17 @@ function validateConfig(config:Config) {
 }
 
 /** Fixed GET, no checkout, no source text or logs, and no remote side effects. */
-export async function collectRepoIntake(store:OpsStore,config:Config,options:{
+export async function collectRepoIntake(store:OpsStore,config:RepoIntakeConfig,options:{
   token?:string;read?:typeof fetch;inventory:RuntimeInventory;
 }) {
   validateConfig(config);
   if(!store.verify().ok)throw new Error("operations journal verification failed");
   const read=options.read??fetch;
   const seen=new Set(store.snapshot().history.flatMap(e=>e.event.type==="intake.observe"?[key(e.event.finding)]:[]));
-  const checked:{repository:string;workflow:string;status:"recorded"|"already-recorded"|"no-failure"|"no-run"|"unavailable";observedAt:string}[]=[];
+  const checked:{repository:string;workflow:string;status:"recorded"|"already-recorded"|"no-failure"|"no-run"|"unavailable";observedAt:string;finding?:RepoIntakeFinding}[]=[];
   for(const {repository,workflow} of config.repositories){
-    const row=(status:typeof checked[number]["status"])=>checked.push({repository,workflow,status,observedAt:new Date().toISOString()});
+    const row=(status:typeof checked[number]["status"],finding?:RepoIntakeFinding)=>
+      checked.push({repository,workflow,status,observedAt:new Date().toISOString(),...(finding?{finding}:{})});
     const base="https://api.github.com/repos/"+repository;
     const get=(url:string)=>read(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10000),headers:{
       Accept:"application/vnd.github+json","User-Agent":"EAIwork-intake",
@@ -98,10 +105,10 @@ export async function collectRepoIntake(store:OpsStore,config:Config,options:{
        run.head_repository.full_name.toLowerCase()!==repository.toLowerCase()||
        typeof run?.conclusion!=="string"){row("unavailable");continue}
     if(run.conclusion!=="failure"){row("no-failure");continue}
-    if(seen.has(key(finding))){row("already-recorded");continue}
+    if(seen.has(key(finding))){row("already-recorded",finding);continue}
     store.append({id:"ops-"+randomUUID(),at:new Date().toISOString(),
       actor:{kind:"check",id:"check:repo-intake"},event:{type:"intake.observe",finding}});
-    seen.add(key(finding));row("recorded");
+    seen.add(key(finding));row("recorded",finding);
   }
   return {checked,queue:intakeQueue(store.snapshot(),options.inventory)};
 }
