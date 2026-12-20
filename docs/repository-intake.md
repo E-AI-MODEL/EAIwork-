@@ -78,3 +78,13 @@ Met `visibility:"authenticated"` is `EAI_INTAKE_READ_TOKEN` verplicht. Voor een 
 `repo-review.yml` bevat een dagelijkse proef om **04.13 UTC** (05.13 uur Nederlandse wintertijd, 06.13 uur zomertijd). GitHub voert het tijdschema alleen uit vanaf de standaardbranch; een concept-PR zet niets aan. De proef leest de twee openbare workflows uit `examples/repo-review-public.json`. De accountmodus kan apart op een host worden gebruikt; de proef doet geen accountbrede of privécontrole.
 
 De workflow herstelt het journaal van de laatste geslaagde eerdere ronde van precies deze workflow in EAIwork op `main`. Alleen bij het eerste oorspronkelijke runnummer mag de workflow leeg beginnen. Bij een later ontbrekend, verlopen of niet-eenduidig journaal stopt de proef. Bewaring is 30 dagen; herstel na een langere onderbreking vereist een bewuste keuze. Start voor een nieuwe ronde een nieuwe workflow-uitvoering op `main`, geen rerun van hetzelfde runnummer. Een gedeeltelijke lezing blijft zichtbaar als waarschuwing; het geverifieerde journaal van die ronde blijft bewaard. Het artifact bevat alleen de twee logbestanden met openbare metadata, geen logs van CI-jobs, broncode of sleutels.
+
+## Een worker bouwen als TypeScript
+
+```bash
+node packages/cli/src/eai.ts build-worker examples/text-review-worker-recipe.json ./mijn-nieuwe-worker
+```
+
+De broncode-Builder maakt `worker.ts` en pas na zes geslaagde controles ook `manifest.json`. De controles importeren de gegenereerde TypeScript-module en voeren de echte export `run` uit. Het manifest bindt die test aan de precieze bronbytes, versie en testset. De Builder overschrijft geen bestaande uitvoermap. De [voorbeeldworker](../examples/text-review-worker/worker.ts) is met dezelfde opdracht gemaakt en wordt in de repositorytests opnieuw gebouwd en bit voor bit vergeleken.
+
+Nu zijn er twee gecontroleerde stappen: witruimte normaliseren en dubbele regels verwijderen. Het recept kan één stap of beide in een vaste volgorde gebruiken. Vrije code, imports en extra rechten worden niet geaccepteerd. Het resultaat is uitvoerbare code, maar blijft een geteste kandidaat; het wordt niet automatisch geregistreerd, aan een gevonden GitHub-opdracht gekoppeld of uitgerold. De vaste bestaande Builder voor Cloudflare verandert niet.

@@ -42,7 +42,7 @@ test("old locally saved demo entries stay in the journal but disappear from the 
     assert.equal(catalog.counts.selectable,0);
     const builder=catalog.workers.find((role:any)=>role.id==="worker-assembler");
     assert.equal(builder.implementation.status,"bounded-component");
-    assert.equal(builder.implementation.reference.test,"tests/orchestrator-builder-api.test.ts");
+    assert.equal(builder.implementation.reference.test,"tests/source-worker-builder.test.ts");
     assert.equal(builder.implementation.availability,"unregistered");
 
     assert.ok(catalog.workers.every((item:any)=>item.registryStage==="unregistered"),

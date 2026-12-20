@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
+import {buildTextWorker} from "../../operations/src/source-worker-builder.ts";
 import {discoverAccountRepositories,reviewAccount} from "../../operations/src/account-intake.ts";
 import {reviewLoop} from "../../operations/src/repo-review-loop.ts";
 import {reviewRepositories} from "../../operations/src/ci-triage.ts";
@@ -93,6 +94,8 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
+} else if (cmd==="build-worker" && args.length===2) {
+  console.log(JSON.stringify(await buildTextWorker(readJson(args[0]),args[1]),null,2));
 } else if (cmd==="repo-discover" && args.length===1) {
   const result=await discoverAccountRepositories(readJson(args[0]),{token:process.env.EAI_INTAKE_READ_TOKEN});
   console.log(JSON.stringify(result,null,2));

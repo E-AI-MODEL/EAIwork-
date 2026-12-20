@@ -26,8 +26,8 @@ const links = {
     test:"tests/local-code-worker.test.ts", scope:"Doet begrensde codevoorstellen in een lokale werkmap; geen automatisch inzetbare agent voor iedere TypeScript-taak.",
   },
   "worker-assembler": {
-    mode:"component", module:"packages/operations/src/orchestrator.ts", entry:"prepareMissingWorker",
-    test:"tests/orchestrator-builder-api.test.ts", scope:"Bouwt alleen het vaste recept voor tekstinspectie. De cloudroute heeft daarnaast een vast CSV-recept.",
+    mode:"component", module:"packages/operations/src/source-worker-builder.ts", entry:"buildTextWorker",
+    test:"tests/source-worker-builder.test.ts", scope:"De lokale broncodebuilder maakt en test TypeScript uit toegestane tekststappen. De bestaande opdracht-Builder en cloudroute behouden hun vaste recepten.",
     workerIds:["text-inspector","csv-dashboard-renderer"],
   },
   "unit-test-runner": {

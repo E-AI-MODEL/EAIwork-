@@ -1,0 +1,21 @@
+{
+  "recipe": {
+    "id": "text-review-prep",
+    "version": "1.0.0",
+    "steps": [
+      "normalize-space",
+      "dedupe-lines"
+    ]
+  },
+  "language": "typescript",
+  "entry": "worker.ts",
+  "export": "run",
+  "sourceSha256": "2a9b93bfd9fc4b078a7b5b6999932464e99f9093db6800c761204ab200bbbacb",
+  "suite": "source-worker-text-fixtures-v1",
+  "tests": {
+    "passed": 6,
+    "total": 6
+  },
+  "requestedPermissions": [],
+  "status": "candidate-tested"
+}
