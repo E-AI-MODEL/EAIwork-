@@ -5,6 +5,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {CI_SOURCE_CANDIDATE,intakeFindingValid,validJobIds,type RepoIntakeFinding} from "./intake-record.ts";
+import {CI_WORKER_POLICY,CI_WORKER_EVIDENCE,ciWorkerContract,isCiWorkerContract} from "./ci-worker-contract.ts";
+import type {OpsEvent} from "./registry.ts";
 import type {OpsStore} from "./store.ts";
 
 type Input={finding:RepoIntakeFinding;jobIds:number[]};
@@ -39,6 +41,8 @@ const fixture:Input={finding:{
 
 async function verifyCandidate(outRoot:string){
   const source=compile();
+  const sourceSha256=createHash("sha256").update(source).digest("hex");
+  if(sourceSha256!==CI_WORKER_POLICY.sourceSha256)throw new Error("generated CI source differs from the release policy");
   const temp=await mkdtemp(join(tmpdir(),"eai-ci-source-"));
   const file=join(temp,"worker.ts");
   try{
@@ -54,7 +58,7 @@ async function verifyCandidate(outRoot:string){
     const bytes=await readFile(file,"utf8");
     if(bytes!==source)throw new Error("candidate changed during verification");
     const manifest={...CI_SOURCE_CANDIDATE,entry:"worker.ts",export:"run",
-      sourceSha256:createHash("sha256").update(bytes).digest("hex"),requestedPermissions:[],status:"candidate-tested"};
+      sourceSha256,requestedPermissions:[],status:"candidate-tested"};
     const content=JSON.stringify(manifest,null,2)+"\n";
     const dir=join(outRoot,CI_SOURCE_CANDIDATE.id+"-"+CI_SOURCE_CANDIDATE.version);
     try{
@@ -91,17 +95,66 @@ export async function executeCiCandidate(store:OpsStore,current:readonly Input[]
     if(!verified)throw new Error("candidate needs matching jobs from the CI triage journal");
     pending.set(id,item);
   }
-  if(!pending.size)return {newOutputs:[],candidate:null};
+  const emit=(event:OpsEvent)=>store.append({id:"ops-"+randomUUID(),at:new Date().toISOString(),
+    actor:{kind:"check",id:CI_WORKER_POLICY.actor},event});
+  const contract=ciWorkerContract();
+  const prior=store.snapshot().workers[contract.id];
+  const hold=(reason:string)=>{
+    const current=store.snapshot().workers[contract.id];
+    if(current&&current.stage==="ready")emit({type:"worker.quarantine",id:contract.id,reason});
+  };
+  if(prior&&(!isCiWorkerContract(prior.contract)||prior.stage==="quarantined"||prior.stage==="disabled")){
+    hold("CI worker contract drift");
+    throw new Error("CI worker release is blocked; review the stored contract and status");
+  }
+  if(!pending.size){
+    if(prior?.stage==="ready"){
+      try{
+        if(createHash("sha256").update(compile()).digest("hex")!==CI_WORKER_POLICY.sourceSha256)
+          throw new Error("generated CI source differs from the release policy");
+        // A fresh job can restore a journal without restoring review artifacts.
+        const cached=join(outRoot,contract.id+"-"+contract.version);
+        const exists=await lstat(cached).then(()=>true,(e:any)=>{
+          if(e.code==="ENOENT")return false;throw e;
+        });
+        if(exists){
+          if(!(await lstat(outRoot)).isDirectory())throw new Error("candidate location must be a directory");
+          await verifyCandidate(outRoot);
+        }
+      }catch(e){hold("CI candidate differs from the approved source or fixture baseline");throw e}
+    }
+    return {newOutputs:[],candidate:null};
+  }
   await mkdir(outRoot,{recursive:true,mode:0o700});
   if(!(await lstat(outRoot)).isDirectory())throw new Error("candidate location must be a directory");
-  const {manifest,run}=await verifyCandidate(outRoot);
+  let checked:Awaited<ReturnType<typeof verifyCandidate>>;
+  try{checked=await verifyCandidate(outRoot)}
+  catch(e){hold("CI candidate differs from the approved source or fixture baseline");throw e}
+  const {manifest,run}=checked;
+  if(!prior)emit({type:"worker.register",contract});
+  const recorded=store.snapshot();
+  if(!recorded.measurements.some(m=>m.workerId===contract.id&&m.version===contract.version&&m.evidenceRef===CI_WORKER_EVIDENCE)){
+    emit({type:"quality.record",measurement:{
+      id:"policy-"+randomUUID(),workerId:contract.id,version:contract.version,taskKind:contract.taskKinds[0],
+      dataset:contract.testSuite,suiteVersion:contract.testSuite,cohort:"fixed-fixtures",metric:"fixture-pass",
+      numerator:manifest.passed,denominator:manifest.passed,measuredAt:new Date().toISOString(),evidenceRef:CI_WORKER_EVIDENCE,
+    }});
+  }
+  const admitted=store.snapshot().workers[contract.id];
+  if(admitted.stage==="candidate")emit({type:"worker.release",id:contract.id,version:contract.version,evidenceRef:CI_WORKER_EVIDENCE});
+  const ready=store.snapshot().workers[contract.id];
+  if(ready.stage!=="ready"||ready.releaseEvidence!==CI_WORKER_EVIDENCE||
+     !store.snapshot().history.some(r=>r.actor.id===CI_WORKER_POLICY.actor&&r.actor.kind==="check"&&
+       r.event.type==="worker.release"&&r.event.id===contract.id&&r.event.version===contract.version&&
+       r.event.evidenceRef===CI_WORKER_EVIDENCE))throw new Error("CI worker was not admitted by the exact policy");
   const newOutputs:Brief[]=[];
   for(const item of pending.values()){
-    const output=run(item);
+    let output:Brief;
+    try{output=run(item)}catch(e){hold("CI worker failed on verified runtime input");throw e}
     const candidate={...CI_SOURCE_CANDIDATE,sourceSha256:manifest.sourceSha256};
     store.append({id:"ops-"+randomUUID(),at:new Date().toISOString(),
       actor:{kind:"check",id:"check:ci-source-worker"},event:{
-        type:"intake.candidate-output",finding:item.finding,jobIds:output.jobs.map(x=>x.id),candidate,
+        type:"intake.candidate-output",finding:item.finding,jobIds:output.jobs.map(x=>x.id),candidate,policy:CI_WORKER_POLICY.id,
       }});
     newOutputs.push(output);
   }

@@ -1,3 +1,4 @@
+import {CI_WORKER_EVIDENCE,CI_WORKER_POLICY,isCiWorkerContract} from "./ci-worker-contract.ts";
 import {CI_TRIAGE_VERSION,intakeFindingValid,validCiSourceReceipt,validJobIds,type CiSourceReceipt,type RepoIntakeFinding} from "./intake-record.ts";
 import { applyMissionEvent, type MissionEvent, type MissionRecord } from "./missions.ts";
 import {safeDashboardContract} from "./csv-dashboard.ts";
@@ -69,7 +70,7 @@ export interface Defect {
 export type OpsEvent =
   | MissionEvent
   | {type:"intake.observe"; finding:RepoIntakeFinding}
-  | {type:"intake.candidate-output";finding:RepoIntakeFinding;jobIds:number[];candidate:CiSourceReceipt}
+  | {type:"intake.candidate-output";finding:RepoIntakeFinding;jobIds:number[];candidate:CiSourceReceipt;policy?:typeof CI_WORKER_POLICY.id}
   | {type:"intake.triaged"; finding:RepoIntakeFinding; workerVersion:typeof CI_TRIAGE_VERSION; outcome:"needs-investigation"; jobIds:number[]}
   | { type: "code.activity"; proposalId:string; action:"proposed"|"imported"|"tested"|"suite-tested"|"apply-started"|"applied"|"restore-started"|"restored"|"aborted";
       path:string; sourceSha256:string; replacementSha256:string;
@@ -169,8 +170,16 @@ function transitionOps(
       event.finding.workflow===f.workflow&&event.finding.runId===f.runId))fail("intake observation already recorded");
   } else if(e.type==="intake.candidate-output"){
     if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:ci-source-worker"||
-       Object.keys(e).length!==4||!intakeFindingValid(e.finding)||!validJobIds(e.jobIds)||
+       Object.keys(e).length!==(e.policy===undefined?4:5)||!intakeFindingValid(e.finding)||!validJobIds(e.jobIds)||
        !validCiSourceReceipt(e.candidate))fail("invalid CI candidate output");
+    if(e.policy===undefined){
+      if(!verifiedJournalReplay)fail("new CI output requires worker-policy admission");
+    }else{
+      const worker=state.workers[e.candidate.id];
+      if(e.policy!==CI_WORKER_POLICY.id||e.candidate.sourceSha256!==CI_WORKER_POLICY.sourceSha256||
+         worker?.stage!=="ready"||worker.releaseEvidence!==CI_WORKER_EVIDENCE||!isCiWorkerContract(worker.contract))
+        fail("CI output requires approved worker contract and source");
+    }
     const f=e.finding;
     const same=(g:RepoIntakeFinding)=>g.repository.toLowerCase()===f.repository.toLowerCase()&&
       g.workflow===f.workflow&&g.runId===f.runId&&g.commit===f.commit;
@@ -312,8 +321,10 @@ function transitionOps(
       }
     }
   } else if (e.type === "worker.register") {
-    requireHuman(envelope.actor);
     const c = e.contract;
+    if(envelope.actor.kind==="check"&&envelope.actor.id===CI_WORKER_POLICY.actor){
+      if(!isCiWorkerContract(c))fail("CI policy cannot register another contract");
+    }else requireHuman(envelope.actor);
     if (!plain(c) || !/^[a-z][a-z0-9-]{2,63}$/.test(c.id) || !/^\d+\.\d+\.\d+$/.test(c.version)) fail("invalid worker id or version");
     meaningful(c.name, "name"); meaningful(c.specialization, "specialization");
     meaningful(c.testSuite, "test suite");
@@ -341,17 +352,22 @@ function transitionOps(
     state.workerVersions[c.id][c.version]=candidate;
     if(!state.workers[c.id])state.workers[c.id]=structuredClone(candidate);
   } else if (e.type === "worker.release") {
-    requireHuman(envelope.actor);
+    const byPolicy=envelope.actor.kind==="check"&&envelope.actor.id===CI_WORKER_POLICY.actor;
+    if(!byPolicy)requireHuman(envelope.actor);
     const active=state.workers[e.id];
     const version=e.version??active?.contract.version;
     const w=version?state.workerVersions[e.id]?.[version]:undefined;
     if(!w)fail("unknown worker version");
     if(w.stage!=="candidate")fail("only a candidate can be released");
+    if(byPolicy&&(!isCiWorkerContract(w.contract)||e.version!==w.contract.version||
+       e.evidenceRef!==CI_WORKER_EVIDENCE))fail("CI policy cannot release another version or contract");
     meaningful(e.evidenceRef,"test evidence");
     const validTest=state.history.some(row=>{
       const event=row.event;
-      if(event.type!=="quality.record"||row.actor.kind!=="check")return false;
+      if(event.type!=="quality.record"||row.actor.kind!=="check"||
+         (byPolicy&&row.actor.id!==CI_WORKER_POLICY.actor))return false;
       const m=event.measurement;
+      if(byPolicy&&(m.cohort!=="fixed-fixtures"||m.denominator!==5))return false;
       return m.workerId===e.id && m.version===w.contract.version &&
         m.evidenceRef===e.evidenceRef && w.contract.taskKinds.includes(m.taskKind) &&
         m.suiteVersion===w.contract.testSuite &&

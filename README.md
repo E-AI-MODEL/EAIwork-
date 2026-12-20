@@ -20,13 +20,13 @@ This overview describes what is in this checkout. It is not a live deployment or
 | CI triage | Records failed jobs against a run and commit. Does not claim to know the cause. | [Code](packages/operations/src/ci-triage.ts) · [Tests](tests/ci-triage.test.ts) |
 | Worker inventory | Distinguishes designs, linked code, registered versions and runtime availability. | [Code](packages/operations/src/repo-intake.ts) · [Tests](tests/worker-catalog.test.ts) |
 | TypeScript source builder | Generates executable candidates from reviewed text operations and tests the exact source. | [Code](packages/operations/src/source-worker-builder.ts) · [Tests](tests/source-worker-builder.test.ts) |
-| Automatic CI candidate build | Builds and runs one fixed CI reporting recipe. It does not repair the target repository. | [Code](packages/operations/src/ci-source-worker.ts) · [Tests](tests/ci-source-worker.test.ts) |
+| Automatic CI candidate build | Builds, tests and admits one fixed local CI worker against its version contract and source hash. It does not repair the target repository. | [Code](packages/operations/src/ci-source-worker.ts) · [Tests](tests/ci-source-worker.test.ts) |
 | Daily GitHub pilot | Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
 **Worker catalogue:** 7 of 56 roles point to implementation and tests. The other 49 have no reviewed code link. A link does not make a worker runnable.
 
-**Not connected end to end:** general-purpose worker creation, automatic worker release, and automatic merge, deployment and rollback.
+**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
 A full live scan across private and public repositories is not established by this overview.
 
 See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.

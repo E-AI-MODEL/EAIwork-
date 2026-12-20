@@ -40,11 +40,12 @@ test("current CI evidence triggers an actual candidate build and exact-source ex
     assert.equal(built.newOutputs[0].commit,commit);
     const file=join(out,"ci-job-brief-1.0.0","worker.ts");
     assert.equal(createHash("sha256").update(await readFile(file)).digest("hex"),built.candidate.sourceSha256);
-    assert.deepEqual(store.snapshot().history.map(x=>x.event.type),["intake.observe","intake.triaged","intake.candidate-output"]);
+    assert.deepEqual(store.snapshot().history.map(x=>x.event.type),["intake.observe","intake.triaged","worker.register","quality.record","worker.release","intake.candidate-output"]);
     store.close();store=new OpsStore(ops);
     const repeated=await reviewRepositories(store,config,options(60));
     assert.deepEqual(await executeCiCandidate(store,toInputs(repeated),out),{newOutputs:[],candidate:null});
-    assert.equal(store.verify().entries,3);
+    assert.equal(store.verify().entries,6);
+    assert.equal(store.snapshot().workers["ci-job-brief"].stage,"ready");
   }finally{store.close();await rm(directory,{force:true,recursive:true})}
 });
 
@@ -60,8 +61,25 @@ test("unrecorded jobs cannot trigger build and a mismatched cached artifact is n
     await executeCiCandidate(store,toInputs(prior),out);
     const file=join(out,CI_SOURCE_CANDIDATE.id+"-"+CI_SOURCE_CANDIDATE.version,"worker.ts");
     await writeFile(file,"throw new Error('not generated');");
-    const next=await reviewRepositories(store,config,options(61));
+    const next=await reviewRepositories(store,config,options(60));
     await assert.rejects(executeCiCandidate(store,toInputs(next),out),/stored candidate differs/);
     assert.equal(store.snapshot().history.filter(e=>e.event.type==="intake.candidate-output").length,1);
+    assert.equal(store.snapshot().workers["ci-job-brief"].stage,"quarantined");
+    assert.equal(store.snapshot().history.at(-1)?.event.type,"worker.quarantine");
+    await assert.rejects(executeCiCandidate(store,toInputs(next),out),/blocked/);
   }finally{store.close();await rm(directory,{force:true,recursive:true})}
+});
+
+test("the automatic policy cannot register another contract or grant itself write access",async()=>{
+  const {ciWorkerContract,CI_WORKER_POLICY}=await import("../packages/operations/src/ci-worker-contract.ts");
+  const {applyOps,emptyOps}=await import("../packages/operations/src/registry.ts");
+  const actor={kind:"check" as const,id:CI_WORKER_POLICY.actor};
+  const contract=ciWorkerContract();
+  assert.throws(()=>applyOps(emptyOps(),{id:"bad",at:"2026-12-20T23:00:00Z",actor,event:{
+    type:"worker.register",contract:{...contract,requestedPermissions:["write:repo"]},
+  }}),/cannot register another contract/);
+  const registered=applyOps(emptyOps(),{id:"reg",at:"2026-12-20T23:00:00Z",actor,event:{type:"worker.register",contract}});
+  assert.throws(()=>applyOps(registered,{id:"release",at:"2026-12-20T23:00:01Z",actor,event:{
+    type:"worker.release",id:contract.id,version:contract.version,evidenceRef:"untested",
+  }}),/cannot release another version or contract/);
 });

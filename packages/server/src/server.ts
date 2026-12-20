@@ -1,3 +1,4 @@
+import {CI_WORKER_POLICY} from "../../operations/src/ci-worker-contract.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1618,6 +1619,7 @@ export function makeServer(cfg: Config) {
           }catch(e){throw new HttpError(422,(e as Error).message)}
         }
         if (req.method === "POST" && url.pathname === "/ops/events") {
+          if(actor.id===CI_WORKER_POLICY.actor)throw new HttpError(403,"worker admission must originate from the native candidate runner");
           requireWritableIntegrity();
           let raw: unknown;
           try { raw = JSON.parse((await readBody(req, maxBodyBytes)) || "{}"); }

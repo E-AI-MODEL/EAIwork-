@@ -1,9 +1,10 @@
 import {randomUUID} from "node:crypto";
 import type {OpsStore} from "./store.ts";
 import {catalogOverview,selectWorker, type RuntimeInventory} from "./selector.ts";
+import {CI_WORKER_POLICY} from "./ci-worker-contract.ts";
 import type {OpsState} from "./registry.ts";
 
-import {CI_TRIAGE_VERSION,intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
+import {CI_SOURCE_CANDIDATE,CI_TRIAGE_VERSION,intakeFindingValid,validRepository,validWorkflow,type RepoIntakeFinding} from "./intake-record.ts";
 const key = (f: RepoIntakeFinding) => f.repository.toLowerCase()+":"+f.workflow+":"+f.runId;
 
 /** Observations are typed evidence, not commands from issues, logs or pull requests. */
@@ -31,6 +32,11 @@ export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
     native:[{
       id:"ci-triage",version:CI_TRIAGE_VERSION,entry:"repo-review",
       finished:state.history.filter(e=>e.event.type==="intake.triaged"&&e.event.workerVersion===CI_TRIAGE_VERSION).length,
+    },{
+      id:CI_SOURCE_CANDIDATE.id,version:CI_SOURCE_CANDIDATE.version,entry:"repo-review",
+      stage:state.workerVersions[CI_SOURCE_CANDIDATE.id]?.[CI_SOURCE_CANDIDATE.version]?.stage??"unregistered",
+      policy:CI_WORKER_POLICY.id,
+      finished:state.history.filter(e=>e.event.type==="intake.candidate-output"&&e.event.policy===CI_WORKER_POLICY.id).length,
     }],
     designs:catalogOverview(state,inventory).workers.filter(b=>b.group!=="maatwerk"),
     workers:versions.map(w=>{

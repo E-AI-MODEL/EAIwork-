@@ -100,3 +100,9 @@ Dit is een vaste, herbruikbare route voor CI-rapportage, geen vrij schrijven van
 Het korte overzicht bovenaan `README.md` wordt uit broncode, testverwijzingen en de catalogus opgebouwd. `npm run readme:update` herschrijft alleen dat blok; `npm run readme:check` faalt in CI als het achterloopt. De rest van de README blijft handgeschreven. Een testlink of workflowbestand betekent niet automatisch dat iets live draait.
 
 `readme-sync.yml` controleert de README dagelijks en na relevante wijzigingen op `main`. Alleen bij een afwijking maakt EAIwork een vooraf begrensd, README-only voorstel. Het kan een bestaand identiek voorstel hergebruiken en schrijft niet rechtstreeks naar `main`. GitHub moet voor dit repo het openen van pull requests met het workflowtoken toestaan; die instelling wordt hier niet gewijzigd. De workflow in een concept-PR is nog niet actief.
+
+### Automatische toelating en stilzetten van deze worker
+
+De CI-briefworker krijgt een eigen [vaste versie en contract](../packages/operations/src/ci-worker-contract.ts) in het bestaande register. Het contract benoemt zijn taak, invoer, uitvoer, tests en stopvoorwaarden en vraagt geen tools of rechten. De concrete CI-opdracht blijft afzonderlijk verbonden aan repository, commit, run en job-ID’s.
+
+EAIwork beslist binnen deze ene lokale route zelf: alleen de vastgelegde bronhash, de juiste contractversie en vijf geslaagde fixtures mogen tot een vrijgavevermelding leiden. Een andere versie, afwijkende opgeslagen code of gewijzigd contract kan niet meeliften. Ook zonder nieuwe opdracht controleert een volgende ronde het contract, de bron en een lokaal aanwezige kandidaat. Wijkt een toegelaten worker af, neemt EAIwork die versie uit gebruik en schrijft het geen nieuwe uitvoer weg. Dit is geen door een externe partij ondertekend certificaat, geen automatische toelating voor andere workers en geen productiepublicatie.
