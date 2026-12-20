@@ -2,6 +2,7 @@ name: EAIwork repo-review
 on:
   schedule:
     - cron: '13 4 * * *'
+    - cron: '13 16 * * *'
   workflow_dispatch: {}
 
 permissions:
@@ -71,7 +72,7 @@ jobs:
           test -f .review-journal/worker-events.head
           touch .review-journal/worker-events.jsonl
           node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try{if(!s.verify().ok)process.exitCode=1;}finally{s.close()}'
-          if [[ "$rc" -ne 0 ]]; then echo "::warning::Onvolledige leesronde. Het geverifieerde journaal blijft bewaard."; fi
+          if [[ "$rc" -ne 0 ]]; then touch .review-incomplete; echo "::warning::Onvolledige leesronde. Het geverifieerde journaal blijft bewaard."; fi
       - name: Bewaar het geverifieerde journaal
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -82,6 +83,23 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+      - name: Toon de stand in GitHub Actions
+        if: always()
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo '## EAIwork · repo-review'
+            if [[ "$JOB_STATUS" == "success" && -s review-result.json ]]; then
+              node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));console.log("- Repositories in deze ronde: "+r.checked.length+"\n- Nieuwe beoordeelde runs: "+r.reviewed.length+"\n- Runs die nog jobbewijs missen: "+r.awaitingJobEvidence.length);'
+              if [[ -f .review-incomplete ]]; then echo '- Resultaat: onvolledige leesronde.'; fi
+              echo '- Journaal: zie het artifact `repo-review-journal`.'
+              echo '- Dit is rondebewijs, geen live-vrijgave van alle workers.'
+            else
+              echo 'De ronde is niet afgerond. Er is geen nieuwe status bevestigd. Zie de falende stap hierboven.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Bewaar gebouwde kandidaat afzonderlijk van het journaal
         continue-on-error: true
         if: hashFiles('.review-journal/candidates/**/manifest.json') != ''
