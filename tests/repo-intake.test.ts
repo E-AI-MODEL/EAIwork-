@@ -7,6 +7,7 @@ import {OpsStore} from "../packages/operations/src/store.ts";
 import {applyOps,emptyOps} from "../packages/operations/src/registry.ts";
 import {collectRepoIntake,intakeQueue,workerDirectory} from "../packages/operations/src/repo-intake.ts";
 import {inspectMissionWorkerNeedsWithInventory} from "../packages/operations/src/worker-needs.ts";
+import {inspectMissionWorkerNeeds} from "../packages/operations/src/orchestrator.ts";
 import {builtinInventory} from "../packages/operations/src/execution.ts";
 
 const inventory=builtinInventory();
@@ -69,6 +70,7 @@ test("CSV vacancy is unsupported locally but buildable at a host declaring the r
       id,title:"Dashboard",goal:"Test the runtime inventory",
       tasks:[{id:"task-build",title:"CSV",taskKind:"csv-dashboard",dependsOn:[],input:{text:"a,b\n1,2"}}],
     }}});
-  assert.equal(inspectMissionWorkerNeedsWithInventory(state,id,inventory).needs[0].status,"unsupported");
+  assert.equal(inspectMissionWorkerNeeds(state,id).needs[0].status,"unsupported");
+  assert.equal(inspectMissionWorkerNeedsWithInventory(state,id,inventory).needs[0].status,"buildable");
   assert.equal(inspectMissionWorkerNeedsWithInventory(state,id,inventory,["csv-dashboard"]).needs[0].status,"buildable");
 });
