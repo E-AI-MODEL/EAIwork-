@@ -23,10 +23,13 @@ This overview describes what is in this checkout. It is not a live deployment or
 | Automatic CI candidate build | Builds, tests and admits one fixed local CI worker against its version contract and source hash. It does not repair the target repository. | [Code](packages/operations/src/ci-source-worker.ts) · [Tests](tests/ci-source-worker.test.ts) |
 | Worker certificate | Can sign and verify a worker version’s contract, exact source and fixture results with a configured trusted key. | [Code](packages/operations/src/worker-certificate.ts) · [Tests](tests/worker-certificate.test.ts) |
 | Live worker coverage check | Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready. | [Code](packages/operations/src/live-worker-coverage.ts) · [Tests](tests/live-worker-coverage.test.ts) |
-| Daily GitHub pilot | Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
+| Twice-daily GitHub pilot | Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
+| Catalogue candidate recovery | Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint. | [Code](packages/operations/src/catalogue-builder.ts) · [Tests](tests/catalogue-builder.test.ts) |
+| Candidate factory and supervisors | Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
+| New-role proposal pair | The local model drafts a build proposal and a blind test brief for a missing role; new proposals are not executed. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles point to implementation and tests. The other 49 have no reviewed code link. A link does not make a worker runnable.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 5 roles have reviewed candidate recipes. Neither number counts active workers.
 
 **Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
 A full live scan across private and public repositories is not established by this overview.
@@ -34,10 +37,91 @@ A full live scan across private and public repositories is not established by th
 See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.
 <!-- eaiwork:generated-status:end -->
 
+## What it looks like
+
+The browser workbench is built around the parts that matter during review:
+
+- a **work graph** grouped by cluster;
+- a visible **status distribution**, never one aggregate score;
+- **dependency markers** on each atomic question;
+- a separate **evidence inspector** with observer, registered source, validity, the rule and evidence that carry the status, and what the next status needs;
+- **actions in place**: give an answer and attach evidence from the inspector, within the token's write scope;
+- a **review queue** for rule flags, weak prerequisites, coverage prompts, model proposals that need a person or are outdated, checks that need a re-run and lowered confidence;
+- an **append-only log integrity** indicator.
+
+<p align="center">
+  <img src="docs/assets/status-ladder.svg" alt="EAI work evidence status ladder" width="100%">
+</p>
+
+## The model
+
+Every job is described as a pack of **atoms**. An atom is one question with one typed answer. `unknown` is always valid.
+
+Status follows this ladder:
+
+`unknown → assumption → claim → observed → checked → proven`
+
+The transition is asymmetric, and every step up needs a footing that can be pointed at. Nothing is granted by count alone.
+
+| Status | What carries it |
+|---|---|
+| `assumption` | An answer with no counted support. A model answer starts here and a model can never lift it. |
+| `claim` | Supporting evidence that is reported, not seen first-hand. |
+| `observed` | At least one first-hand supporting item. |
+| `checked` | A first-hand item corroborated by an independent second item. |
+| `proven` | A deterministic, server-registered check that is grounded. |
+
+**Independent** means the two items share no link: a different registered source *and* a different observer. Two people who looked at the same form are one origin. One person who looked at two documents is one observer. Evidence that cites no registered source still supports an answer, but it cannot corroborate anything, because nothing ties it to a distinct origin.
+
+**Grounded** means the check shows what it stands on. A check proves on its own when it consulted a registered source, or when every other atom it read is itself first-hand or stronger. A check that only re-reads the answer it is attached to restates that answer and is not counted, unless independent evidence stands beside it. The server records the values a check read; when one of them changes, the check stops supporting until it is re-run. This is how the system earns more trust without a person in every loop: its proofs are reproducible and they expire with their inputs.
+
+Contradicting evidence caps an atom at `claim`. Each derived status reports the rule that produced it, the evidence that carries it and what the next status would need. Status is recalculated from the event log and current evidence each time.
+
+A model cannot raise status, but its work is not a black box. Every worker proposal records what the model was given: the registered sources, the input values and a hash of the exact capsule. A proposal whose inputs have since changed is listed as outdated. An unevidenced model proposal on a high-impact atom, with `unknown` winning or with a low self-reported probability is listed as **needs a person**. These are review signals: they never change status, and the probability itself is never shown as a score.
+
+In the HTTP server, evidence origin is assigned by the server: from the registered source a person or system cites, or from the actor identity when none is cited. A client cannot create extra independent origins by changing a lineage string, and cannot cite a source that only feeds atoms it may not read. `check.passed` is server-generated only.
+
+Every token maps to a principal with explicit `read`, `write`, `checks`, `workers` and optional `audit` permissions. Local source-code operations also require a separate `code: true` capability. Existing audit tokens do not gain access to code by default. Access is default-deny. State, explanations, dependencies, rule output, checksums and review data are filtered to the atoms that principal may read. Deterministic checks declare their own `reads` set; a caller must be allowed to read every declared input, and the check receives only that scoped state.
+
+Model workers are isolated differently from ordinary API principals. A pack declares each worker's allowed dependency values, opaque source handles and context limits. The server builds an `AtomCapsule` containing its local question, optional typed claim-verification contract, choices and bounded authorized inputs. The model never receives the atom id, pack, cluster, sibling atoms, status, evidence, lineage, project goal or caller-supplied context. Public API tokens may not represent model actors, and every atom execution opens a fresh single-use model session. The worker scheduler can be execute-only: no state read, no normal event writes and a bodyless 204 response that does not reveal the model result or whether that result was accepted into state. See [docs/worker-isolation.md](docs/worker-isolation.md) and [docs/atomic-claim-contract.md](docs/atomic-claim-contract.md).
+
+**Model freedom, bounded authority:** provider choice and reasoning ability are separate from evidence promotion. Optional, richer model adapters may suggest exact passages from the atom's local context; an independent, read-only observer checks that those passages exist, **not** that they prove the claim. Strong models are not required to use UMDT/SSL or a citation heuristic. Default model outputs, response routes, actor permissions and append-only evidence/status rules remain unchanged. See [Model-capability-neutral design](docs/model-capability-neutral.md).
+
+## System shape
+
+```text
+pack.json
+   │
+   ├── atoms + dependencies + rules
+   │
+   ▼
+append-only event log ──► replay ──► derived atom state
+        ▲                              │
+        │                              ├── distributions
+person / worker capsule / check        ├── review signals
+                                       └── evidence inspector
+```
+
+The core package has no network access. The server owns actor identity, event ids and time. Attempts to bypass status rules are rejected and stay observable through the event flow.
+
 <!-- eaiwork:generated-architecture:start -->
 ## Architecture and worker map
 
 This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.
+
+```mermaid
+flowchart LR
+  REQUEST["Request and limits"] --> PLAN["Mission and phases"]
+  PLAN --> RUN["Assigned worker and receipt"]
+  RUN --> LOG["Operations journal"]
+  INDEPENDENT["Independent source or registered check"] --> EVIDENCE["Derived evidence status"]
+  GAP["Capability gap"] --> BUILDER["Builder: code, contract and certificate"]
+  BUILDER --> CHECKER["Separate checker and release gate"]
+  CHECKER -->|admitted version| RUN
+```
+
+<details>
+<summary>Complete target organogram and worker lifecycle</summary>
 
 ```mermaid
 flowchart TB
@@ -108,8 +192,10 @@ flowchart TB
   HOLD -->|repair proposal| NEED
   DISPATCH -->|checkpoint| OPS
   OPS -->|resume| DISPATCH
-  OUTPUT -->|candidate evidence| EVIDENCE
-  OPS -->|verified observation| EVIDENCE
+  OUTPUT --> OPS
+  WITNESS["Independent source or registered check"]
+  OPS -->|only as a registered input| WITNESS
+  WITNESS -->|derived evidence only| EVIDENCE
   OPS --> MONITOR
   EVIDENCE --> MONITOR
   MONITOR -->|drift or gap| NEED
@@ -133,6 +219,8 @@ flowchart TB
 **Execution paths:** local deterministic adapters for bounded data work; isolated AtomCapsules for model tasks; repository/project probes for code and CI metadata; GitHub Actions for schedules, build jobs and artifacts. They share the mission, registry and evidence principles, but an execution path does not inherit another path’s permissions.
 
 See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Builder](docs/orchestrator-builder.md), [worker isolation](docs/worker-isolation.md), [candidate factory](docs/candidate-factory.md), [repository intake](docs/repository-intake.md) and [live evidence checks](packages/operations/src/live-worker-coverage.ts).
+
+</details>
 
 <details>
 <summary>All catalogue roles, grouped by phase</summary>
@@ -201,73 +289,6 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 The architecture section and role list are checked by `npm run readme:check`. Regenerate the role list with `npm run readme:update`.
 <!-- eaiwork:generated-architecture:end -->
 
-## What it looks like
-
-The browser workbench is built around the parts that matter during review:
-
-- a **work graph** grouped by cluster;
-- a visible **status distribution**, never one aggregate score;
-- **dependency markers** on each atomic question;
-- a separate **evidence inspector** with observer, registered source, validity, the rule and evidence that carry the status, and what the next status needs;
-- **actions in place**: give an answer and attach evidence from the inspector, within the token's write scope;
-- a **review queue** for rule flags, weak prerequisites, coverage prompts, model proposals that need a person or are outdated, checks that need a re-run and lowered confidence;
-- an **append-only log integrity** indicator.
-
-<p align="center">
-  <img src="docs/assets/status-ladder.svg" alt="EAI work evidence status ladder" width="100%">
-</p>
-
-## The model
-
-Every job is described as a pack of **atoms**. An atom is one question with one typed answer. `unknown` is always valid.
-
-Status follows this ladder:
-
-`unknown → assumption → claim → observed → checked → proven`
-
-The transition is asymmetric, and every step up needs a footing that can be pointed at. Nothing is granted by count alone.
-
-| Status | What carries it |
-|---|---|
-| `assumption` | An answer with no counted support. A model answer starts here and a model can never lift it. |
-| `claim` | Supporting evidence that is reported, not seen first-hand. |
-| `observed` | At least one first-hand supporting item. |
-| `checked` | A first-hand item corroborated by an independent second item. |
-| `proven` | A deterministic, server-registered check that is grounded. |
-
-**Independent** means the two items share no link: a different registered source *and* a different observer. Two people who looked at the same form are one origin. One person who looked at two documents is one observer. Evidence that cites no registered source still supports an answer, but it cannot corroborate anything, because nothing ties it to a distinct origin.
-
-**Grounded** means the check shows what it stands on. A check proves on its own when it consulted a registered source, or when every other atom it read is itself first-hand or stronger. A check that only re-reads the answer it is attached to restates that answer and is not counted, unless independent evidence stands beside it. The server records the values a check read; when one of them changes, the check stops supporting until it is re-run. This is how the system earns more trust without a person in every loop: its proofs are reproducible and they expire with their inputs.
-
-Contradicting evidence caps an atom at `claim`. Each derived status reports the rule that produced it, the evidence that carries it and what the next status would need. Status is recalculated from the event log and current evidence each time.
-
-A model cannot raise status, but its work is not a black box. Every worker proposal records what the model was given: the registered sources, the input values and a hash of the exact capsule. A proposal whose inputs have since changed is listed as outdated. An unevidenced model proposal on a high-impact atom, with `unknown` winning or with a low self-reported probability is listed as **needs a person**. These are review signals: they never change status, and the probability itself is never shown as a score.
-
-In the HTTP server, evidence origin is assigned by the server: from the registered source a person or system cites, or from the actor identity when none is cited. A client cannot create extra independent origins by changing a lineage string, and cannot cite a source that only feeds atoms it may not read. `check.passed` is server-generated only.
-
-Every token maps to a principal with explicit `read`, `write`, `checks`, `workers` and optional `audit` permissions. Local source-code operations also require a separate `code: true` capability. Existing audit tokens do not gain access to code by default. Access is default-deny. State, explanations, dependencies, rule output, checksums and review data are filtered to the atoms that principal may read. Deterministic checks declare their own `reads` set; a caller must be allowed to read every declared input, and the check receives only that scoped state.
-
-Model workers are isolated differently from ordinary API principals. A pack declares each worker's allowed dependency values, opaque source handles and context limits. The server builds an `AtomCapsule` containing its local question, optional typed claim-verification contract, choices and bounded authorized inputs. The model never receives the atom id, pack, cluster, sibling atoms, status, evidence, lineage, project goal or caller-supplied context. Public API tokens may not represent model actors, and every atom execution opens a fresh single-use model session. The worker scheduler can be execute-only: no state read, no normal event writes and a bodyless 204 response that does not reveal the model result or whether that result was accepted into state. See [docs/worker-isolation.md](docs/worker-isolation.md) and [docs/atomic-claim-contract.md](docs/atomic-claim-contract.md).
-
-**Model freedom, bounded authority:** provider choice and reasoning ability are separate from evidence promotion. Optional, richer model adapters may suggest exact passages from the atom's local context; an independent, read-only observer checks that those passages exist, **not** that they prove the claim. Strong models are not required to use UMDT/SSL or a citation heuristic. Default model outputs, response routes, actor permissions and append-only evidence/status rules remain unchanged. See [Model-capability-neutral design](docs/model-capability-neutral.md).
-
-## System shape
-
-```text
-pack.json
-   │
-   ├── atoms + dependencies + rules
-   │
-   ▼
-append-only event log ──► replay ──► derived atom state
-        ▲                              │
-        │                              ├── distributions
-person / worker capsule / check        ├── review signals
-                                       └── evidence inspector
-```
-
-The core package has no network access. The server owns actor identity, event ids and time. Attempts to bypass status rules are rejected and stay observable through the event flow.
-
 ## Run it locally
 
 Three ways to start, all bound to `127.0.0.1`. Requires Node `22.18+`.
@@ -282,7 +303,7 @@ Open the link printed in the terminal; it connects directly. The token travels i
 
 What the local server does and does not do:
 
-- **A model proposes; it never approves.** Plans, code changes and releases wait for a person, or for a task maximum a person set in advance.
+- **A model proposes; it never approves.** A start budget limits already authorised local tasks. It does not authorise a new plan, apply a code change or release a worker.
 - **Code is tested before it is applied.** The proposed bytes run against the chosen test in a container without network, without your project mounted and without write access, on a local Docker socket only. A change that reaches into the process or the test harness is refused, and only named tests that really ran count as a pass.
 - **The result is visible where you work.** When a code assignment is finished, the Codeworker page shows whether every applied change has a passing isolated test, and links to the evidence view with the rule and the evidence that carry that status.
 - **Interrupted work is not repeated blindly.** After a restart, unfinished file changes are shown for review and new changes are blocked until that is done.
@@ -402,7 +423,7 @@ De lokale codeplan-API geeft bij elk plan een `proof` terug. Alleen na een gesla
 
 ## Current limits
 
-Not built yet: production authentication, a database, full schema enforcement at runtime, pack authoring UI, user testing or an independently reviewed end-to-end source-provenance/semantic verification flow. The execution layer is a local, single-machine proof: no general autonomous planner, no web search, no shared worker pool across machines, and its operations journal is hash-chained but not yet signed into a witness the way the evidence log is. The test guards stop a change that fakes a pass in the direct ways; they are not a sandbox against hostile code inside the test process, which is why a person still reads a change before it is applied. Work from pull requests #33-#37 and #48 is not included: it overlaps with the release dossier and code worker that are, and needs a deliberate comparison. A local Ollama provider, synthetic DEV benchmarks and an experimental atom-versus-whole comparator exist, but they do not establish real-world benefit.
+Not built yet: production authentication, a database, full schema enforcement at runtime, pack authoring UI, user testing or an independently reviewed end-to-end source-provenance/semantic verification flow. The persistent local execution layer runs on one machine. GitHub builds, checks and public-intake pilots are separate; they are not a shared live worker pool. There is no general autonomous planner or web search. The operations journal is hash-chained but not signed into an external witness like the evidence log. The test guards stop a change that fakes a pass in the direct ways; they are not a sandbox against hostile code inside the test process, which is why a person still reads a change before it is applied. Work from pull requests #33-#37 and #48 is not included: it overlaps with the release dossier and code worker that are, and needs a deliberate comparison. A local Ollama provider, synthetic DEV benchmarks and an experimental atom-versus-whole comparator exist, but they do not establish real-world benefit.
 
 ## Interface direction
 

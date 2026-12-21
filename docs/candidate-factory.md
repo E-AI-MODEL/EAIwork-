@@ -9,3 +9,7 @@ Het artifact `candidate-worker-code` bevat de broncode, testcertificaten, index 
 ## Drie uitvoerders boven de bewerkingsworkers
 
 Een Planner maakt een missie en verdeelt die in fases volgens dezelfde planvalidatie als EAIwork. De Dispatcher kiest alleen een exact gecertificeerde kandidaat en geeft de uitvoer door aan een afhankelijke stap. De oplevercontrole gebruikt de hashes van de echte invoer en uitvoer om de overdracht te controleren. Zonder bewijs of bij een gebroken afhankelijkheid stopt de proef. De drie uitvoerders krijgen aparte certificaten voor hun eigen contract en ingang in de gedeelde bronmodule. De aparte GitHub-job herhaalt de proef met een andere missie. De certificaten blijven proefbewijs, geen algemene productiebevoegdheid.
+
+## Next verified cohort
+
+The planned workflow uses the most recent successful scheduled run on the default branch. The separate review job advances the checkpoint by one only after all 100 candidate packages pass independent checks. Missing or expired evidence stops the sequence rather than resetting it. Each cohort introduces ten different operation families, with ten parameter profiles per family. The two reviewed cohorts cover 20 operation families; the factory stops after those two instead of rebuilding equivalents. More reviewed families are needed to grow beyond this. Pull-request runs remain tests and cannot advance the scheduled sequence.

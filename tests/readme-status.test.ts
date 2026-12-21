@@ -9,7 +9,7 @@ test("checked-in README contains the exact generated status, not invented live p
   const text=file("README.md"), status=renderBuildStatus();
   assert.equal(replaceStatus(text,status),text);
   assert.match(status,/7 of 56 roles/);
-  assert.match(status,/Daily GitHub pilot.*does not prove a live run/);
+  assert.match(status,/Twice-daily GitHub pilot.*does not prove a live run/);
   assert.match(status,/Automatic CI candidate build.*does not repair/);
   assert.match(status,/automatic merge, deployment and rollback/);
 });
@@ -49,4 +49,14 @@ test("top-level README architecture is generated and lists every catalogue task 
   const anchors=new Set([...map.matchAll(/^    ([A-Z_]+)(?:\[|\{)/gm)].map(x=>x[1]));
   for(const [,from,to] of map.matchAll(/^  ([A-Z_]+) (?:-->|-\.->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))
     assert.ok(anchors.has(from)&&anchors.has(to),from+" to "+to);
+});
+
+test("the model precedes the compact map and worker output does not raise evidence directly",()=>{
+  const text=file("README.md"), map=renderArchitecture();
+  assert.ok(text.indexOf("## The model")<text.indexOf(ORG_START));
+  assert.ok(text.indexOf("## System shape")<text.indexOf(ORG_START));
+  assert.ok(text.indexOf(ORG_END)<text.indexOf("## Run it locally"));
+  assert.match(map,/OUTPUT --> OPS/);
+  assert.doesNotMatch(map,/OUTPUT -->[^\n]*EVIDENCE/);
+  assert.equal((map.match(/\n<details>/g)??[]).length,2);
 });

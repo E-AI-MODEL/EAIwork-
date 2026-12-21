@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {WORKER_BLUEPRINTS} from "../packages/operations/src/catalog.ts";
+import {catalogueRecipeIds} from "../packages/operations/src/catalogue-builder.ts";
 import {catalogLink} from "../packages/operations/src/catalog-links.ts";
 
 export const START="<!-- eaiwork:generated-status:start -->";
@@ -23,8 +24,11 @@ const features=[
     scope:"Can sign and verify a worker version’s contract, exact source and fixture results with a configured trusted key."},
   {name:"Live worker coverage check",file:"packages/operations/src/live-worker-coverage.ts",test:"tests/live-worker-coverage.test.ts",
     scope:"Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready."},
-  {name:"Daily GitHub pilot",file:".github/workflows/repo-review.yml",test:"tests/repo-review-checkpoint.test.ts",
-    scope:"Schedules a two-repository public pilot with journal restore. The workflow file does not prove a live run."},
+  {name:"Twice-daily GitHub pilot",file:".github/workflows/repo-review.yml",test:"tests/repo-review-checkpoint.test.ts",
+    scope:"Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run."},
+  {"name":"Catalogue candidate recovery","file":"packages/operations/src/catalogue-builder.ts","test":"tests/catalogue-builder.test.ts","scope":"Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint."},
+  {"name":"Candidate factory and supervisors","file":".github/workflows/candidate-factory.yml","test":"tests/candidate-cohort.test.ts","scope":"Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort."},
+  {"name":"New-role proposal pair","file":"packages/operations/src/catalogue-proposals.ts","test":"tests/catalogue-proposals.test.ts","scope":"The local model drafts a build proposal and a blind test brief for a missing role; new proposals are not executed."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;
@@ -34,6 +38,7 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     if(!read(f.file).trim()||!read(f.test).trim())throw new Error("empty README reference: "+f.name);
     return "| "+f.name+" | "+f.scope+" | [Code]("+f.file+") · [Tests]("+f.test+") |";
   });
+  const recipeCount=catalogueRecipeIds().length;
   const links=WORKER_BLUEPRINTS.flatMap(role=>{
     const ref=catalogLink(role.id);
     if(!ref)return [];
@@ -51,8 +56,7 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     ...keep,
     "",
     "**Worker catalogue:** "+links.length+" of "+WORKER_BLUEPRINTS.length+
-      " roles point to implementation and tests. The other "+
-      (WORKER_BLUEPRINTS.length-links.length)+" have no reviewed code link. A link does not make a worker runnable.",
+      " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. Neither number counts active workers.",
     "",
     "**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.",
     "A full live scan across private and public repositories is not established by this overview.",
@@ -69,6 +73,20 @@ export function renderArchitecture(){
   "## Architecture and worker map",
   "",
   "This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  "  REQUEST[\"Request and limits\"] --> PLAN[\"Mission and phases\"]",
+  "  PLAN --> RUN[\"Assigned worker and receipt\"]",
+  "  RUN --> LOG[\"Operations journal\"]",
+  "  INDEPENDENT[\"Independent source or registered check\"] --> EVIDENCE[\"Derived evidence status\"]",
+  "  GAP[\"Capability gap\"] --> BUILDER[\"Builder: code, contract and certificate\"]",
+  "  BUILDER --> CHECKER[\"Separate checker and release gate\"]",
+  "  CHECKER -->|admitted version| RUN",
+  "```",
+  "",
+  "<details>",
+  "<summary>Complete target organogram and worker lifecycle</summary>",
   "",
   "```mermaid",
   "flowchart TB",
@@ -139,8 +157,10 @@ export function renderArchitecture(){
   "  HOLD -->|repair proposal| NEED",
   "  DISPATCH -->|checkpoint| OPS",
   "  OPS -->|resume| DISPATCH",
-  "  OUTPUT -->|candidate evidence| EVIDENCE",
-  "  OPS -->|verified observation| EVIDENCE",
+  "  OUTPUT --> OPS",
+  "  WITNESS[\"Independent source or registered check\"]",
+  "  OPS -->|only as a registered input| WITNESS",
+  "  WITNESS -->|derived evidence only| EVIDENCE",
   "  OPS --> MONITOR",
   "  EVIDENCE --> MONITOR",
   "  MONITOR -->|drift or gap| NEED",
@@ -164,6 +184,8 @@ export function renderArchitecture(){
   "**Execution paths:** local deterministic adapters for bounded data work; isolated AtomCapsules for model tasks; repository/project probes for code and CI metadata; GitHub Actions for schedules, build jobs and artifacts. They share the mission, registry and evidence principles, but an execution path does not inherit another path’s permissions.",
   "",
   "See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Builder](docs/orchestrator-builder.md), [worker isolation](docs/worker-isolation.md), [candidate factory](docs/candidate-factory.md), [repository intake](docs/repository-intake.md) and [live evidence checks](packages/operations/src/live-worker-coverage.ts).",
+  "",
+  "</details>",
   "",
   "<details>",
   "<summary>All catalogue roles, grouped by phase</summary>",

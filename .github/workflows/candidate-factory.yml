@@ -6,9 +6,60 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: candidate-factory-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  build:
+  prepare:
     if: github.repository == 'E-AI-MODEL/EAIwork-' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cohort: ${{ steps.next.outputs.cohort }}
+      progress: ${{ steps.next.outputs.progress }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Zoek de laatst geverifieerde geplande batch
+        if: github.event_name == 'schedule'
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/candidate-cohort-checkpoint.ts lookup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: steps.previous.outputs.run_id != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run_id }}
+          name: candidate-cohort-progress
+          path: .cohort
+      - name: Kies de volgende nog niet gebouwde variantengroep
+        id: next
+        env:
+          PREVIOUS_RUN: ${{ steps.previous.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p .cohort
+          if [[ -z "$PREVIOUS_RUN" ]]; then printf '%s\n' '{"version":1,"completed":[]}' > .cohort/progress.json; fi
+          node scripts/candidate-cohort-checkpoint.ts next .cohort/progress.json
+      - name: Bewaar een afgeronde reeks zonder opnieuw te bouwen
+        if: github.event_name == 'schedule' && steps.next.outputs.cohort == 'complete'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-cohort-progress
+          path: .cohort/progress.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.cohort != 'complete'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -19,6 +70,8 @@ jobs:
         with:
           node-version: '22'
       - name: Genereer, draai en certificeer honderd kandidaatworkers
+        env:
+          COHORT: ${{ needs.prepare.outputs.cohort }}
         run: |
           set -euo pipefail
           umask 077
@@ -30,11 +83,14 @@ jobs:
             import {buildCandidateBatch,buildCandidateHierarchy} from "./packages/operations/src/candidate-batch.ts";
             const root=join(process.env.RUNNER_TEMP,"candidate-batch");
             const issuer={id:"github-candidate-fixtures",...generateKeyPairSync("ed25519")};
-            const result=await buildCandidateBatch(join(root,"packages"),issuer);
+            const cohort=Number(process.env.COHORT);
+            const result=await buildCandidateBatch(join(root,"packages"),issuer,cohort);
             if(result.built!==100||result.admitted!==0)throw new Error("incorrect candidate batch count");
             const pem=issuer.publicKey.export({type:"spki",format:"pem"}).toString();
-            const top=await buildCandidateHierarchy(join(root,"packages"),join(root,"control"),issuer,pem);
-            if(top.supervisors!==3)throw new Error("missing hierarchy workers");
+            if(cohort===0){
+              const top=await buildCandidateHierarchy(join(root,"packages"),join(root,"control"),issuer,pem);
+              if(top.supervisors!==3)throw new Error("missing hierarchy workers");
+            }
             writeFileSync(join(root,"public.pem"),pem,{flag:"wx",mode:0o600});
             console.log(JSON.stringify(result));'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -45,7 +101,7 @@ jobs:
           retention-days: 7
 
   independent-review:
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -60,17 +116,37 @@ jobs:
           name: candidate-worker-code
           path: ${{ runner.temp }}/downloaded-candidates
       - name: Controleer alle certificaten en voer eigen fixtures uit
+        env:
+          COHORT: ${{ needs.prepare.outputs.cohort }}
+          PROGRESS: ${{ needs.prepare.outputs.progress }}
         run: |
           set -euo pipefail
           node --input-type=module -e '
-            import {appendFileSync,readFileSync} from "node:fs";
+            import {appendFileSync,readFileSync,mkdirSync,writeFileSync} from "node:fs";
             import {join} from "node:path";
             import {reviewCandidateBatch,reviewCandidateHierarchy} from "./packages/operations/src/candidate-batch.ts";
             const root=join(process.env.RUNNER_TEMP,"downloaded-candidates");
-            const result=await reviewCandidateBatch(join(root,"packages"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"));
+            const cohort=Number(process.env.COHORT);
+            const result=await reviewCandidateBatch(join(root,"packages"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"),cohort);
             if(result.checked!==100||result.admitted!==0)throw new Error("incorrect verified batch count");
-            const top=await reviewCandidateHierarchy(join(root,"packages"),join(root,"control"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"));
-            if(top.supervisors!==3||top.proof.admitted!==0)throw new Error("incorrect reviewed hierarchy count");
-            console.log(JSON.stringify(top));
+            if(cohort===0){
+              const top=await reviewCandidateHierarchy(join(root,"packages"),join(root,"control"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"));
+              if(top.supervisors!==3||top.proof.admitted!==0)throw new Error("incorrect reviewed hierarchy count");
+              console.log(JSON.stringify(top));
+            }
+            mkdirSync(".verified-cohort",{mode:0o700});
+            writeFileSync(".verified-cohort/prior.json",process.env.PROGRESS);
+            writeFileSync(".verified-cohort/result.json",JSON.stringify(result));
             console.log(JSON.stringify(result));
             appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Kandidaatworkers\n"+result.checked+" uitgevoerde en gecontroleerde varianten, "+result.families+" bewerkingsfamilies. Geen live-vrijgave.\n");'
+
+      - name: Zet de teller alleen verder na de onafhankelijke controle
+        run: node scripts/candidate-cohort-checkpoint.ts advance .verified-cohort/prior.json .verified-cohort/result.json .verified-cohort/progress.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'schedule'
+        with:
+          name: candidate-cohort-progress
+          path: .verified-cohort/progress.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

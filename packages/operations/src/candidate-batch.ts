@@ -20,10 +20,31 @@ const operations={
   "under-limit": {phase:"controleren",task:"length-review",expr:"items.flatMap((x,i)=>x.length<n?[String(i)]:[])"},
   "stride": {phase:"plannen",task:"work-sample",expr:"items.filter((_,i)=>i%n===0)"},
   "batch-lines": {phase:"samenvoegen",task:"result-integrate",expr:"items.flatMap((_,i)=>i%n===0?[items.slice(i,i+n).join('\\n')]:[])"},
+  "occurrence-cap": {phase:"analyseren",task:"source-dedupe",expr:"items.filter((x,i)=>items.slice(0,i+1).filter(y=>y===x).length<=n)"},
+  "prefix-keys": {phase:"plannen",task:"partition-keys",expr:"[...new Set(items.map(x=>x.slice(0,n)))]"},
+  "suffix-keys": {phase:"zoeken",task:"source-key-group",expr:"[...new Set(items.map(x=>x.slice(-n)))]"},
+  "common-values": {phase:"controleren",task:"frequency-review",expr:"[...new Set(items)].filter(x=>items.filter(y=>x===y).length>=n)"},
+  "rare-values": {phase:"analyseren",task:"frequency-review",expr:"[...new Set(items)].filter(x=>items.filter(y=>x===y).length<=n)"},
+  "many-words": {phase:"controleren",task:"word-count-review",expr:"items.filter(x=>x.trim()&&x.trim().split(/\\s+/u).length>=n)"},
+  "rotate-order": {phase:"plannen",task:"work-queue-rotate",expr:"items.length?[...items.slice(n%items.length),...items.slice(0,n%items.length)]:[]"},
+  "length-buckets": {phase:"analyseren",task:"length-distribution",expr:"items.map(x=>String(Math.floor(x.length/n)*n))"},
+  "number-items": {phase:"samenvoegen",task:"numbered-handoff",expr:"items.map((x,i)=>String(i+n)+': '+x)"},
+  "clamp-items": {phase:"uitvoeren",task:"bounded-preview",expr:"items.map(x=>x.slice(0,n))"},
 } as const;
 type Operation=keyof typeof operations;
 const version="0.1.0",suite="candidate-batch-fixed-fixtures-v1";
-const workerIds=()=>Object.keys(operations).flatMap(op=>Array.from({length:10},(_,i)=>({op:op as Operation,n:i+1,id:"batch-"+op+"-"+(i+1)})));
+const families=[
+  ["first","last","min-size","max-size","trim-front","trim-end","over-limit","under-limit","stride","batch-lines"],
+  ["occurrence-cap","prefix-keys","suffix-keys","common-values","rare-values","many-words","rotate-order","length-buckets","number-items","clamp-items"],
+] as const;
+export const BATCH_COHORTS=families.length;
+const workerIds=(cohort=0)=>{
+  if(!Number.isInteger(cohort)||cohort<0||cohort>=BATCH_COHORTS)throw new Error("invalid batch cohort");
+  return families[cohort].flatMap(op=>Array.from({length:10},(_,i)=>{
+    const n=1+i;
+    return {op:op as Operation,n,id:"batch-"+op+"-"+n};
+  }));
+};
 const arraySchema=(maxLength:number)=>({type:"object",additionalProperties:false,required:["items"],properties:{
   items:{type:"array",maxItems:100,items:{type:"string",maxLength}},
 }});
@@ -46,11 +67,15 @@ function material(item:ReturnType<typeof workerIds>[number]){
   return {source,contract,hash:createHash("sha256").update(source).digest("hex")};
 }
 const builderVectors=[[],["", "x", "abcdef"],Array.from({length:23},(_,i)=>String(i).repeat(i))];
+const extendedVectors=[Array.from({length:18},(_,i)=>i<11?"one two three four five six seven eight nine ten eleven twelve":i<15?"same":"z"+i),["about","above","out","boat","", "same","same"]];
+const selectVectors=(v:string[][],op:Operation)=>families[1].some(x=>x===op)?[...v,...extendedVectors]:v;
 const reviewVectors=[[" 🌿","a","","ö".repeat(12)],Array.from({length:28},(_,i)=>String.fromCodePoint(65+i).repeat(i+1))];
 /** Expected results via a separate reference implementation, not evaluation of the emitted expression. */
 function reference(op:Operation,n:number,items:string[]){
   const out:string[]=[];
   let batch:string[]=[];
+  const seen=new Set<string>(),count=new Map<string,number>();
+  for(const entry of items)count.set(entry,(count.get(entry)??0)+1);
   for(let i=0;i<items.length;i++){
     const x=items[i];
     switch(op){
@@ -63,6 +88,19 @@ function reference(op:Operation,n:number,items:string[]){
       case "over-limit":if(x.length>n)out.push(i.toString());break;
       case "under-limit":if(x.length<n)out.push(i.toString());break;
       case "stride":if(i===0||i/n===Math.floor(i/n))out.push(x);break;
+      case "occurrence-cap":
+        if(items.slice(0,i).reduce((a,v)=>a+Number(v===x),0)<n)out.push(x);break;
+      case "prefix-keys":{
+        const a=x.substring(0,n);if(!seen.has(a)){seen.add(a);out.push(a);}break;}
+      case "suffix-keys":{
+        const a=x.substring(Math.max(0,x.length-n));if(!seen.has(a)){seen.add(a);out.push(a);}break;}
+      case "common-values":if(!seen.has(x)){seen.add(x);if(count.get(x)!>=n)out.push(x);}break;
+      case "rare-values":if(!seen.has(x)){seen.add(x);if(count.get(x)!<=n)out.push(x);}break;
+      case "many-words":if((x.trim().match(/\S+/gu)??[]).length>=n)out.push(x);break;
+      case "rotate-order":out.push(items[(i+n)%items.length]);break;
+      case "length-buckets":out.push((x.length-x.length%n).toString());break;
+      case "number-items":out.push((i+n)+": "+x);break;
+      case "clamp-items":out.push(x.substring(0,n));break;
       case "batch-lines":
         batch.push(x);
         if(batch.length===n||i===items.length-1){out.push(batch.join("\n"));batch=[];}
@@ -83,16 +121,17 @@ async function readRegular(path:string,limit=16384){
   return readFile(path,"utf8");
 }
 
-export async function buildCandidateBatch(root:string,issuer:WorkerIssuer){
+export async function buildCandidateBatch(root:string,issuer:WorkerIssuer,cohort=0){
   if(!issuer)throw new Error("batch requires a certificate issuer");
+  const expected=workerIds(cohort);
   const target=resolve(root);
   await mkdir(target,{mode:0o700});
   const candidates=[];
-  for(const item of workerIds()){
+  for(const item of expected){
     const m=material(item),dir=join(target,item.id),file=join(dir,"worker.ts");
     await mkdir(dir,{mode:0o700});
     await writeFile(file,m.source,{flag:"wx",mode:0o600});
-    const count=await checkLocal(file,item,builderVectors);
+    const count=await checkLocal(file,item,selectVectors(builderVectors,item.op));
     if(await readRegular(file)!==m.source)throw new Error("source changed during build");
     const tests={passed:count,total:count};
     await persistWorkerProof(dir,m.contract,m.source,{suite,sourceSha256:m.hash,...tests},issuer);
@@ -100,13 +139,13 @@ export async function buildCandidateBatch(root:string,issuer:WorkerIssuer){
     await writeFile(join(dir,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx",mode:0o600});
     candidates.push({id:item.id,version,phase:m.contract.phase,task:m.contract.taskKinds[0],sourceSha256:m.hash});
   }
-  await writeFile(join(target,"index.json"),JSON.stringify({candidates,admitted:0},null,2)+"\n",{flag:"wx",mode:0o600});
-  return {built:candidates.length,admitted:0};
+  await writeFile(join(target,"index.json"),JSON.stringify({cohort,candidates,admitted:0},null,2)+"\n",{flag:"wx",mode:0o600});
+  return {cohort,built:candidates.length,admitted:0};
 }
 
-export async function reviewCandidateBatch(root:string,issuer:string,publicPem:string){
+export async function reviewCandidateBatch(root:string,issuer:string,publicPem:string,cohort=0){
   const publicKey=createPublicKey(publicPem);
-  const target=resolve(root),expected=workerIds();
+  const target=resolve(root),expected=workerIds(cohort);
   if(!(await lstat(target)).isDirectory())throw new Error("invalid batch directory");
   deepStrictEqual((await readdir(target)).sort(),["index.json",...expected.map(x=>x.id)].sort());
   const temp=await mkdtemp(join(tmpdir(),"eai-batch-review-"));
@@ -120,18 +159,18 @@ export async function reviewCandidateBatch(root:string,issuer:string,publicPem:s
       if(await readRegular(join(dir,"worker.ts"))!==m.source)throw new Error("reviewed batch source differs");
       deepStrictEqual(JSON.parse(await readRegular(join(dir,"contract.json"))),m.contract);
       await readRegular(join(dir,"certificate.json"));
-      const builderChecks=builderVectors.length+2;
+      const builderChecks=selectVectors(builderVectors,item.op).length+2;
       deepStrictEqual(JSON.parse(await readRegular(join(dir,"manifest.json"))),
         {status:"candidate-tested",suite,sourceSha256:m.hash,tests:{passed:builderChecks,total:builderChecks}});
       await verifyWorkerBundle(dir,issuer,publicKey);
       // Verify the exact submitted bytes against the trusted generator, then run only regenerated code.
       const trusted=join(temp,item.id+".ts");
       await writeFile(trusted,m.source,{flag:"wx",mode:0o600});
-      await checkLocal(trusted,item,reviewVectors);
+      await checkLocal(trusted,item,selectVectors(reviewVectors,item.op));
       candidates.push({id:item.id,version,phase:m.contract.phase,task:m.contract.taskKinds[0],sourceSha256:m.hash});
     }
-    deepStrictEqual(recorded,{candidates,admitted:0});
-    return {checked:candidates.length,families:Object.keys(operations).length,admitted:0};
+    deepStrictEqual(recorded,{cohort,candidates,admitted:0});
+    return {cohort,checked:candidates.length,families:families[cohort].length,admitted:0};
   }finally{await rm(temp,{recursive:true,force:true});}
 }
 
