@@ -2,6 +2,8 @@ name: EAIwork candidate factory
 on:
   pull_request:
   schedule:
+    # Two off-peak chances; scheduled runs share one concurrency group and checkpoint.
+    - cron: '11 * * * *'
     - cron: '37 * * * *'
   workflow_dispatch: {}
 permissions:
