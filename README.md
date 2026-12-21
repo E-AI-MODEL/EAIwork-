@@ -9,6 +9,10 @@
 EAI work is an evidence-first workbench. AI may propose an answer, flag a problem or lower confidence. It may not raise the status of its own output. Stronger status comes from person-attached evidence, independent origins or deterministic non-LLM checks.
 
 
+## GitHub worker factory
+
+The [candidate factory](.github/workflows/candidate-factory.yml) checks hourly at minute 37 for a new approved cohort. It builds and tests candidate code and hands certificates to an independent job. The resulting `verified-worker-shelf` artifact groups packages by phase, task and version. The factory uses no production keys and does not activate workers. See [the build and review flow](docs/candidate-factory.md).
+
 ## What it looks like
 
 The browser workbench is built around the parts that matter during review:
