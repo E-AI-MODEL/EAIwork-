@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {END,START,renderBuildStatus,replaceStatus} from "../scripts/update-readme.ts";
+import {END,START,ORG_END,ORG_START,renderArchitecture,renderBuildStatus,replaceStatus} from "../scripts/update-readme.ts";
 
 const file=(name:string)=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
 
@@ -31,4 +31,22 @@ test("repo-owned README sync is main-only and does not commit anything other tha
   assert.match(y,/gh pr create/);
   assert.doesNotMatch(y,/pull_request_target|--force|pr merge|push origin main/);
   assert.match(file(".github/workflows/ci.yml"),/npm run readme:check/);
+});
+
+test("top-level README architecture is generated and lists every catalogue task once",async()=>{
+  const text=file("README.md"), map=renderArchitecture();
+  assert.equal(replaceStatus(text,map,ORG_START,ORG_END),text);
+  const {WORKER_BLUEPRINTS}=await import("../packages/operations/src/catalog.ts");
+  for(const role of WORKER_BLUEPRINTS)for(const task of role.taskKinds){
+    const mentions=map.split("\n").filter(l=>l.startsWith("| ")&&l.includes("\x60"+task+"\x60"));
+    assert.equal(mentions.length,1,task);
+  }
+  assert.match(map,/flowchart TB/);
+  assert.match(map,/micro|Micro/);
+  assert.match(map,/approved for scope/);
+  assert.match(map,/target organisation/);
+  assert.doesNotMatch(map,/Checkout status/);
+  const anchors=new Set([...map.matchAll(/^    ([A-Z_]+)(?:\[|\{)/gm)].map(x=>x[1]));
+  for(const [,from,to] of map.matchAll(/^  ([A-Z_]+) (?:-->|-\.->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))
+    assert.ok(anchors.has(from)&&anchors.has(to),from+" to "+to);
 });

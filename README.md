@@ -34,6 +34,173 @@ A full live scan across private and public repositories is not established by th
 See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.
 <!-- eaiwork:generated-status:end -->
 
+<!-- eaiwork:generated-architecture:start -->
+## Architecture and worker map
+
+This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.
+
+```mermaid
+flowchart TB
+  subgraph ENTRY["Intake and direction"]
+    OWNER["Owner: intent, limits and release rules"]
+    SIGNAL["Job intake: approved requests and repository signals"]
+    CLOCK["GitHub Actions: scheduled and on-demand trigger"]
+  end
+  subgraph MACRO["Macro · govern the mission"]
+    PLAN["Chief planner: goal, expected result and boundaries"]
+    REVIEW_PLAN["Replanner: adjust when evidence or work changes"]
+    MISSION["Mission plan: phases, dependencies, budget and stop rules"]
+  end
+  subgraph MICRO["Micro · organise one phase"]
+    PHASE["Phase planner: decompose, order and allocate work"]
+    DISPATCH["Orchestrator and scheduler: assign and resume"]
+    REGISTRY["Registry: version, contract, adapter and authority"]
+    FOUND{"Eligible worker available?"}
+    INTEGRATE["Integrator: assemble, check consistency and hand off"]
+  end
+  subgraph NANO["Nano · one bounded action"]
+    INPUT["Scoped task or isolated AtomCapsule"]
+    WORK["Worker: search, analyse, produce or check"]
+    OUTPUT["Typed result and execution receipt"]
+  end
+  subgraph FACTORY["Parallel Factory · create and maintain workers"]
+    NEED["Build backlog: capability gap, defect or drift"]
+    SPEC["Builder planner: define contract, scope and candidate version"]
+    BUILD["Builder or repair worker: produce code and build proof"]
+    PACK["Candidate: code, contract, test manifest and certificate"]
+    CHECK["Independent checker: run separate tests against exact version"]
+    ADMIT{"Meets scoped release policy?"}
+    HOLD["Hold: repair, quarantine or request a decision"]
+  end
+  subgraph RECORD["Evidence, accountability and interfaces"]
+    OPS["Operations journal: assignments, outcomes and checkpoints"]
+    EVIDENCE["Evidence engine: provenance and derived claim status"]
+    MONITOR["Monitor: contract drift, quality and missing capacity"]
+    GHUI["GitHub run summaries, artifacts and release evidence"]
+    DOCS["README organogram and role catalogue"]
+  end
+  OWNER --> SIGNAL
+  CLOCK --> SIGNAL
+  SIGNAL --> PLAN
+  PLAN --> MISSION
+  REVIEW_PLAN --> MISSION
+  MISSION --> PHASE
+  PHASE --> DISPATCH
+  REGISTRY --> DISPATCH
+  DISPATCH --> FOUND
+  FOUND -->|eligible| INPUT
+  FOUND -->|gap| NEED
+  INPUT --> WORK
+  WORK --> OUTPUT
+  OUTPUT --> INTEGRATE
+  INTEGRATE --> OPS
+  INTEGRATE -->|changed premise or constraint| REVIEW_PLAN
+  INTEGRATE -->|deliverable| OWNER
+  CLOCK -->|build round| NEED
+  NEED --> SPEC
+  SPEC --> BUILD
+  BUILD --> PACK
+  PACK --> CHECK
+  CHECK --> ADMIT
+  OWNER -->|defines policy| ADMIT
+  ADMIT -->|approved for scope| REGISTRY
+  ADMIT -->|not approved| HOLD
+  HOLD -->|repair proposal| NEED
+  DISPATCH -->|checkpoint| OPS
+  OPS -->|resume| DISPATCH
+  OUTPUT -->|candidate evidence| EVIDENCE
+  OPS -->|verified observation| EVIDENCE
+  OPS --> MONITOR
+  EVIDENCE --> MONITOR
+  MONITOR -->|drift or gap| NEED
+  MONITOR -->|block affected version| HOLD
+  OPS --> GHUI
+  PACK --> GHUI
+  CHECK --> GHUI
+  REGISTRY -.-> DOCS
+```
+
+| Level | Responsibility | Handoff |
+| --- | --- | --- |
+| Macro | Own the mission: original intent, boundaries, expected result and replan decisions. | A phase plan with dependencies, permissions, budget and stop conditions. |
+| Micro | Decompose a phase, find authorised workers, supervise execution and integrate outputs. | Work orders down; typed results, blocked tasks and decisions back up. |
+| Nano | Perform one bounded action, or independently check one result. A model receives only its scoped input. | Result or explicit stop, with a receipt for the exact worker version and inputs. |
+| Factory | Turn capability gaps into candidate contracts, code and tests. The Builder does not admit its own output. | Candidate package to a separate checker; release binds the approved version and rights. |
+| Control | Track versions, drift, proofs and recovery. Keep execution success separate from evidence strength. | Verified records to the registry and journal; repair or quarantine goes back to the Factory. |
+
+**Worker lifecycle:** need → contract → candidate code → build tests and certificate → separate check → scoped admission → execution → monitoring → repair, replacement or retirement.
+
+**Execution paths:** local deterministic adapters for bounded data work; isolated AtomCapsules for model tasks; repository/project probes for code and CI metadata; GitHub Actions for schedules, build jobs and artifacts. They share the mission, registry and evidence principles, but an execution path does not inherit another path’s permissions.
+
+See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Builder](docs/orchestrator-builder.md), [worker isolation](docs/worker-isolation.md), [candidate factory](docs/candidate-factory.md), [repository intake](docs/repository-intake.md) and [live evidence checks](packages/operations/src/live-worker-coverage.ts).
+
+<details>
+<summary>All catalogue roles, grouped by phase</summary>
+
+| Phase | Catalogue role | Task type |
+| --- | --- | --- |
+| plannen | Hoofdplanner | `mission-plan` |
+| plannen | Faseplanner | `phase-plan` |
+| plannen | Taakontleder | `task-decompose` |
+| plannen | Afhankelijkheidsplanner | `dependency-map` |
+| plannen | Capaciteitsplanner | `capacity-plan` |
+| plannen | Risicoplanner | `risk-plan` |
+| plannen | Herplanner | `mission-replan` |
+| plannen | Doelbeoordelaar | `goal-review` |
+| plannen | Fase-integrator | `phase-integrate` |
+| zoeken | WebSearch | `web-search` |
+| zoeken | Onderzoekszoeker | `research-search` |
+| zoeken | Kennisbankzoeker | `knowledge-search` |
+| zoeken | RepoSearch | `repo-search` |
+| zoeken | Documentatiezoeker | `docs-search` |
+| zoeken | Wetgevingszoeker | `legal-search` |
+| zoeken | Bronversiebeheer | `source-version` |
+| zoeken | Bronontdubbelaar | `source-dedupe` |
+| zoeken | Bronselectie | `source-rank` |
+| analyseren | Documentextractie | `document-extract` |
+| analyseren | Beweringenextractie | `claim-extract` |
+| analyseren | Bronkoppeling | `evidence-map` |
+| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` |
+| analyseren | Onderzoeksmethode | `method-review` |
+| analyseren | Statistische analyse | `stats-analyze` |
+| analyseren | Juridische analyse | `legal-analyze` |
+| analyseren | Datakwaliteit | `data-quality` |
+| analyseren | Eisenanalyse | `requirements-analyze` |
+| analyseren | Architectuuranalyse | `architecture-analyze` |
+| uitvoeren | API-integratie | `api-integrate` |
+| uitvoeren | Webcontent | `content-write` |
+| uitvoeren | TypeScript | `typescript-code` |
+| uitvoeren | Python | `python-code` |
+| uitvoeren | SQL | `sql-code` |
+| uitvoeren | HTML/CSS | `html-css` |
+| uitvoeren | Documenten | `document-produce` |
+| uitvoeren | Spreadsheet | `spreadsheet-process` |
+| uitvoeren | Testschrijver | `test-author` |
+| uitvoeren | Codeherstel | `code-refactor` |
+| uitvoeren | Hergebruik | `repo-reuse` |
+| uitvoeren | Worker Builder | `worker-assemble` |
+| uitvoeren | Repair Worker | `worker-repair` |
+| uitvoeren | Resultaatopmaak | `artifact-format` |
+| controleren | Citaatcontrole | `citation-check` |
+| controleren | Inhoudelijke broncontrole | `semantic-check` |
+| controleren | Schemavalidatie | `schema-check` |
+| controleren | Unit-testuitvoering | `unit-test` |
+| controleren | Beveiligingscontrole | `security-review` |
+| controleren | Licentiecontrole | `license-review` |
+| controleren | Toegankelijkheid | `accessibility-check` |
+| controleren | Regressiecontrole | `regression-check` |
+| controleren | Kwaliteitsmeting | `quality-measure` |
+| samenvoegen | Resultatenintegratie | `result-integrate` |
+| samenvoegen | Samenhangscontrole | `consistency-check` |
+| samenvoegen | Bronverantwoording | `provenance-report` |
+| samenvoegen | Oplevercontrole | `delivery-check` |
+| samenvoegen | Overdrachtsnotitie | `handoff-write` |
+
+</details>
+
+The architecture section and role list are checked by `npm run readme:check`. Regenerate the role list with `npm run readme:update`.
+<!-- eaiwork:generated-architecture:end -->
+
 ## What it looks like
 
 The browser workbench is built around the parts that matter during review:
