@@ -1,0 +1,83 @@
+/** Independent review. This worker receives no signing key and never imports uploaded code. */
+import {deepStrictEqual,throws} from "node:assert/strict";
+import {createHash,type KeyObject} from "node:crypto";
+import {lstat,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+import {catalogueRecipeIds,reviewedCatalogueMaterial} from "./catalogue-builder.ts";
+import {verifyWorkerCertificate,workerCertificateSubject} from "./worker-certificate.ts";
+
+const cases:Record<string,{input:unknown;output:unknown;bad:unknown}>={
+  "source-versioner":{input:{sourceId:"base",revision:"r:02"},output:{sourceId:"base",revision:"r:02",qualified:'["base","r:02"]'},bad:{sourceId:"base",revision:"r 02"}},
+  "delivery-check":{input:{required:["d","b","a"],delivered:["a","x"]},output:{matches:false,missing:["d","b"],extra:["x"]},bad:{required:["a"],delivered:["a","a"]}},
+  "dependency-mapper":{
+    input:{tasks:[{id:"d",dependsOn:["b","a"]},{id:"b",dependsOn:[]},{id:"a",dependsOn:[]}]},
+    output:{order:["a","b","d"],blocked:[]},
+    bad:{tasks:[{id:"a",dependsOn:[]},{id:"a",dependsOn:[]}]},
+  },
+  "source-deduplicator":{
+    input:{sourceIds:["registry:09","registry:9","registry:09"]},
+    output:{unique:["registry:09","registry:9"],duplicates:["registry:09"]},
+    bad:{sourceIds:["bad id"],changePolicy:true},
+  },
+  "statistics-analyzer":{
+    input:{values:[0,0,3,-3]},output:{count:4,minimum:-3,maximum:3,mean:0},
+    bad:{values:[1000000001]},
+  },
+};
+
+async function checkedRead(dir:string,name:string){
+  const p=join(dir,name),s=await lstat(p);
+  if(!s.isFile()||s.size>65536)throw new Error("invalid stored candidate file: "+name);
+  return readFile(p,"utf8");
+}
+
+export async function reviewCatalogueCheckpoint(root:string,issuer:string,publicKey:KeyObject){
+  if(!(await lstat(root)).isDirectory())throw new Error("invalid checkpoint directory");
+  const holds:unknown=JSON.parse(await checkedRead(root,"holds.json"));
+  const ids=catalogueRecipeIds();
+  if(!Array.isArray(holds)||!holds.every(id=>typeof id==="string"&&ids.includes(id))||holds.length!==new Set(holds).size)
+    throw new Error("invalid catalogue holds");
+  const queued:unknown=JSON.parse(await checkedRead(root,"queue.json"));
+  if(!Array.isArray(queued)||queued.length>1||queued.some(id=>!["source-versioner","delivery-check"].includes(id)||holds.includes(id)))
+    throw new Error("invalid catalogue queue");
+  const temp=await mkdtemp(join(tmpdir(),"eai-independent-review-"));
+  const rows:{role:string;status:"independently-checked"|"held"|"queued";checks:number}[]=[];
+  try{
+    for(const role of ids){
+      const dir=join(root,role);
+      if(holds.includes(role)||queued.includes(role)){
+        const present=await lstat(dir).then(()=>true,(e:any)=>{if(e.code==="ENOENT")return false;throw e;});
+        if(present)throw new Error("held or queued role contained an executable package");
+        rows.push({role,status:holds.includes(role)?"held":"queued",checks:0});continue;
+      }
+      if(!(await lstat(dir)).isDirectory())throw new Error("invalid candidate directory");
+      const trusted=reviewedCatalogueMaterial(role);
+      const source=await checkedRead(dir,"worker.ts");
+      if(source!==trusted.source)throw new Error("candidate differs from the reviewed recipe: "+role);
+      const subject=workerCertificateSubject(trusted.contract,trusted.source,{
+        suite:trusted.suite,sourceSha256:createHash("sha256").update(source).digest("hex"),
+        passed:trusted.total,total:trusted.total,
+      });
+      const suppliedContract=JSON.parse(await checkedRead(dir,"contract.json"));
+      deepStrictEqual(suppliedContract,trusted.contract,"candidate contract differs from the reviewed contract: "+role);
+      const manifest=JSON.parse(await checkedRead(dir,"manifest.json"));
+      if(manifest.role!==role||manifest.version!==trusted.contract.version||manifest.sourceSha256!==subject.sourceSha256||
+         manifest.suite!==trusted.suite||manifest.tests?.passed!==trusted.total||manifest.tests?.total!==trusted.total||
+         manifest.status!=="candidate-tested"||JSON.stringify(manifest.requestedPermissions)!=="[]")
+        throw new Error("candidate test manifest differs from the reviewed recipe: "+role);
+      if(!verifyWorkerCertificate(JSON.parse(await checkedRead(dir,"certificate.json")),subject,issuer,publicKey))
+        throw new Error("independent review rejected candidate certificate: "+role);
+      const local=join(temp,role+".ts");
+      await writeFile(local,trusted.source,{flag:"wx",mode:0o600});
+      const {run}=await import(pathToFileURL(local).href);
+      const fixture=cases[role];
+      if(!fixture)throw new Error("no independent fixture for role: "+role);
+      deepStrictEqual(run(fixture.input),fixture.output);
+      throws(()=>run(fixture.bad),/invalid catalogue input/);
+      rows.push({role,status:"independently-checked",checks:2});
+    }
+    return {rows,scope:"technical-candidate-review",activations:0};
+  }finally{await rm(temp,{recursive:true,force:true});}
+}
