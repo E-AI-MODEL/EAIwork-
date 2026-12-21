@@ -7,10 +7,10 @@ import {join} from "node:path";
 import {buildTextWorker} from "../packages/operations/src/source-worker-builder.ts";
 import {inspectLiveWorkerCoverage,liveReceiptBytes,liveWorkerInventory,type LiveWorkerReceipt} from "../packages/operations/src/live-worker-coverage.ts";
 
-test("local and cloud instances of a similarly named worker require separate coverage",()=>{
+test("GitHub and Node paths are inventoried without the separate Cloudflare deployment",()=>{
   const {finite,unbound}=liveWorkerInventory();
   assert.ok(finite.some(r=>r.runtime==="node"&&r.workerId==="text-inspector"));
-  assert.ok(finite.some(r=>r.runtime==="cloudflare"&&r.workerId==="text-inspector"));
+  assert.ok(!finite.some(r=>r.runtime==="cloudflare"));
   assert.ok(finite.some(r=>r.runtime==="github-review"&&r.workerId==="ci-job-brief"));
   assert.ok(unbound.some(r=>r.runtime==="node-model"));
 });

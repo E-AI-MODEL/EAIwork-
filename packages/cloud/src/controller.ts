@@ -98,7 +98,7 @@ export function cloudView(state:OpsState) {
     const need=inspectMissionWorkerNeedsWithInventory(state,m.plan.id,{
       ...inventory,adapterIds:[...inventory.adapterIds],
       supportedModelSizes:[...inventory.supportedModelSizes],
-    },["text-inspect","csv-dashboard"]).needs.find(n=>n.taskId===task?.spec.id)??null;
+    }).needs.find(n=>n.taskId===task?.spec.id)??null;
     const sourceMissing=task?.spec.taskKind==="request-review"&&
       typeof m.plan.sourceInstruction==="string"&&
       cloudNeedsSource(m.plan.sourceInstruction)&&

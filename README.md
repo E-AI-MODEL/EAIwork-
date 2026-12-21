@@ -289,6 +289,10 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 The architecture section and role list are checked by `npm run readme:check`. Regenerate the role list with `npm run readme:update`.
 <!-- eaiwork:generated-architecture:end -->
 
+## GitHub worker factory
+
+The [candidate factory](.github/workflows/candidate-factory.yml) checks hourly at minute 37 for a new approved cohort. It builds and tests candidate code and hands certificates to an independent job. The resulting `verified-worker-shelf` artifact groups packages by phase, task and version. The factory uses no production keys and does not activate workers. See [the build and review flow](docs/candidate-factory.md).
+
 ## Run it locally
 
 Three ways to start, all bound to `127.0.0.1`. Requires Node `22.18+`.

@@ -45,7 +45,7 @@ function trustedFixture(state:OpsState,id:string,version:string):string|undefine
 /** Pure, input-free overview. Never exposes task text, secrets or model prompts. */
 export function inspectMissionWorkerNeedsWithInventory(
   state:OpsState,missionId:string,inventory:RuntimeInventory,
-  builderKinds:readonly string[]=["text-inspect"],
+  builderKinds:readonly string[]=["text-inspect","csv-dashboard"],
 ):MissionWorkerNeeds {
   const m=state.missions[missionId];
   if(!m)throw new Error("unknown mission");

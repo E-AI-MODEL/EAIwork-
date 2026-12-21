@@ -24,7 +24,7 @@ Herhaal de eerste opdracht met hetzelfde log. Zet indien nodig alleen een leessl
 
 `worker-inventory` leest de bestaande registratie, geen tweede register. Een ontwerp blijft onderscheiden van een echte contractversie. Per versie staat de toelatingsstatus, of deze actief is, of de lokale adapter beschikbaar is, het vrijgavebewijs en de taakstatus die nu in het journal zichtbaar is. De bestaande registratie- en herstelroutes blijven leidend voor een nieuwe versie, terugzetten of quarantaine. De inventaris verwijdert niets.
 
-De intake classificeert een waarneming met dezelfde workerselector: beschikbare worker, ontbrekende adapter, kandidaat die nog test of vrijgave nodig heeft, geblokkeerde worker of ontbrekende Builder-route. De lokale Orchestrator biedt geen CSV-bouw meer aan: dat recept zit alleen in de Cloudflare-host. Een ontbrekende route is een bouwvoorstel, geen startcommando.
+De intake classificeert een waarneming met dezelfde workerselector: beschikbare worker, ontbrekende adapter, kandidaat die nog test of vrijgave nodig heeft, geblokkeerde worker of ontbrekende Builder-route. De lokale Orchestrator biedt alleen lokaal uitvoerbare bouwrecepten aan. Een ontbrekende route is een bouwvoorstel, geen startcommando.
 
 ## Leren van eigen repositories
 

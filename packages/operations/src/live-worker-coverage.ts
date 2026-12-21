@@ -11,8 +11,6 @@ const finiteRoutes:readonly Route[]=[
   {runtime:"node",workerId:"local-ollama-planner"},
   {runtime:"node",workerId:"local-ollama-replanner"},
   {runtime:"node",workerId:"local-code-worker"},
-  {runtime:"cloudflare",workerId:"text-inspector"},
-  {runtime:"cloudflare",workerId:"csv-dashboard-renderer"},
   {runtime:"project-engine",workerId:"inventory"},
   {runtime:"project-engine",workerId:"syntax"},
   {runtime:"project-engine",workerId:"report"},

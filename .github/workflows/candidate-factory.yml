@@ -81,6 +81,8 @@ jobs:
             import {writeFileSync} from "node:fs";
             import {join} from "node:path";
             import {buildCandidateBatch,buildCandidateHierarchy} from "./packages/operations/src/candidate-batch.ts";
+            import {reconcileCatalogueWorkers} from "./packages/operations/src/catalogue-builder.ts";
+            import {rm} from "node:fs/promises";
             const root=join(process.env.RUNNER_TEMP,"candidate-batch");
             const issuer={id:"github-candidate-fixtures",...generateKeyPairSync("ed25519")};
             const cohort=Number(process.env.COHORT);
@@ -90,6 +92,12 @@ jobs:
             if(cohort===0){
               const top=await buildCandidateHierarchy(join(root,"packages"),join(root,"control"),issuer,pem);
               if(top.supervisors!==3)throw new Error("missing hierarchy workers");
+              const stage=join(root,"catalogue-seed");
+              await reconcileCatalogueWorkers(join(root,"missing"),stage,issuer);
+              await rm(join(stage,"source-deduplicator"),{recursive:true});
+              const recovered=await reconcileCatalogueWorkers(stage,join(root,"catalogue"),issuer);
+              if(recovered.rows.find(x=>x.role==="source-deduplicator")?.status!=="built"||recovered.rows.some(x=>x.status==="held"||x.status==="queued"))throw new Error("catalogue healer proof failed");
+              await rm(stage,{recursive:true});
             }
             writeFileSync(join(root,"public.pem"),pem,{flag:"wx",mode:0o600});
             console.log(JSON.stringify(result));'
@@ -125,6 +133,9 @@ jobs:
             import {appendFileSync,readFileSync,mkdirSync,writeFileSync} from "node:fs";
             import {join} from "node:path";
             import {reviewCandidateBatch,reviewCandidateHierarchy} from "./packages/operations/src/candidate-batch.ts";
+            import {reviewCatalogueCheckpoint} from "./packages/operations/src/catalogue-reviewer.ts";
+            import {createPublicKey} from "node:crypto";
+            import {writeCandidateShelf} from "./scripts/candidate-shelf.ts";
             const root=join(process.env.RUNNER_TEMP,"downloaded-candidates");
             const cohort=Number(process.env.COHORT);
             const result=await reviewCandidateBatch(join(root,"packages"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"),cohort);
@@ -133,7 +144,12 @@ jobs:
               const top=await reviewCandidateHierarchy(join(root,"packages"),join(root,"control"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"));
               if(top.supervisors!==3||top.proof.admitted!==0)throw new Error("incorrect reviewed hierarchy count");
               console.log(JSON.stringify(top));
+              const catalogue=await reviewCatalogueCheckpoint(join(root,"catalogue"),"github-candidate-fixtures",createPublicKey(readFileSync(join(root,"public.pem"))));
+              if(catalogue.rows.length!==5||catalogue.rows.some(row=>row.status!=="independently-checked"))throw new Error("catalogue evidence incomplete");
+              writeFileSync(join(root,"hierarchy-proof.json"),JSON.stringify({top,catalogue},null,2)+"\n");
             }
+            const shelf=await writeCandidateShelf(root,result);
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,"\n"+shelf+"\n");
             mkdirSync(".verified-cohort",{mode:0o700});
             writeFileSync(".verified-cohort/prior.json",process.env.PROGRESS);
             writeFileSync(".verified-cohort/result.json",JSON.stringify(result));
@@ -148,5 +164,13 @@ jobs:
           name: candidate-cohort-progress
           path: .verified-cohort/progress.json
           include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Bewaar het gesorteerde en gecontroleerde workerarchief
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-worker-shelf
+          path: ${{ runner.temp }}/downloaded-candidates/
           if-no-files-found: error
           retention-days: 30
