@@ -60,3 +60,21 @@ test("recovery rebuilds a missing package, retains healthy work and remembers dr
     assert.equal(c.rows.find(x=>x.role==="source-deduplicator")?.status,"verified");
   }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("independent reviewer accepts exact packages with public key only and rejects altered test claims",async()=>{
+  const {reviewCatalogueCheckpoint}=await import("../packages/operations/src/catalogue-reviewer.ts");
+  const root=await mkdtemp(join(tmpdir(),"eai-independent-catalogue-"));
+  const path=join(root,"checkpoint");
+  const issuer={id:"independent-catalogue",...generateKeyPairSync("ed25519")};
+  try{
+    await reconcileCatalogueWorkers(join(root,"missing"),path,issuer);
+    const review=await reviewCatalogueCheckpoint(path,issuer.id,issuer.publicKey);
+    assert.equal(review.activations,0);
+    assert.ok(review.rows.every(r=>r.status==="independently-checked"&&r.checks===2));
+    const file=join(path,"statistics-analyzer","manifest.json");
+    const claimed=JSON.parse(await readFile(file,"utf8"));
+    claimed.tests.passed+=1;
+    await writeFile(file,JSON.stringify(claimed));
+    await assert.rejects(reviewCatalogueCheckpoint(path,issuer.id,issuer.publicKey),/manifest differs/);
+  }finally{await rm(root,{recursive:true,force:true});}
+});

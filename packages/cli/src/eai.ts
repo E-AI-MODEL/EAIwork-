@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
+import {reviewCatalogueCheckpoint} from "../../operations/src/catalogue-reviewer.ts";
 import {buildCatalogueWorker,reconcileCatalogueWorkers} from "../../operations/src/catalogue-builder.ts";
 import {buildTextWorker} from "../../operations/src/source-worker-builder.ts";
 import {discoverAccountRepositories,reviewAccount} from "../../operations/src/account-intake.ts";
@@ -100,6 +101,8 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
+} else if (cmd==="catalog-review" && args.length===3) {
+  console.log(JSON.stringify(await reviewCatalogueCheckpoint(args[0],args[1],createPublicKey(readFileSync(args[2]))),null,2));
 } else if (cmd==="catalog-reconcile" && args.length===2) {
   const issuer=await workerIssuerFromEnvironment(process.env);
   if(!issuer)throw new Error("catalogue recovery requires a trusted issuer");

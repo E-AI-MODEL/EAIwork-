@@ -132,3 +132,11 @@ node packages/cli/src/eai.ts live-worker-check <commit> <bundles-dir> <trusted-i
 Per route verwacht de controle <code>bundles-dir/runtime/worker-id/</code> met het getekende workerpakket en een onafhankelijk getekend `live-receipt.json`. Een live waarneming noemt de exacte worker, omgeving, deploy, commit, bron- en contracthash. Een oude, onjuist ondertekende of aan een andere omgeving gekoppelde waarneming telt niet mee. De hostwaarneming gebruikt een andere vertrouwde sleutel dan de Builder. Het commando faalt zolang er bewijs of inventarisatie ontbreekt. Dit voert geen deploy of merge uit en maakt zelf geen live waarnemingen.
 
 De geplande GitHub-proef vereist voor deze beperkte CI-Builder `EAI_WORKER_ISSUER` en de apart geconfigureerde `EAI_WORKER_SIGN_PEM` en `EAI_WORKER_VERIFY_PEM`. De workflow gebruikt die alleen als tijdelijke bestanden tijdens de ronde en bewaart geen sleutel in artifacts. Bij ontbrekende configuratie start de worker niet. Dit is geen automatische installatie van de sleutels en geen vrijgave van andere workers.
+
+## Bouw, controle en inzet zijn afzonderlijke stappen
+
+- **Macro:** de catalogus toont per rol bestaande inzet, een beoordeeld recept of een blokkade. De twee geplande GitHub-rondes nemen de bekende kandidaten opnieuw in behandeling.
+- **Micro:** elk kandidaatpakket heeft precies één workerversie, contract, bronhash en een controleerbaar certificaat. Een onafhankelijke GitHub-job krijgt alleen de publieke verificatiesleutel en het checkpoint. Een veranderd of niet passend pakket wordt niet geaccepteerd.
+- **Nano:** de controleworker herhaalt per kandidaat enkele kleine positieve en negatieve gevallen op lokaal geregenereerde bron die exact overeenkomt. Hij importeert geen geüploade code. Dit toetst gedrag van de betreffende bewerking, niet de inhoudelijke juistheid van een missie of een AtomCapsule.
+
+De Builder kan zichzelf niet vrijgeven. De controlejob geeft ook geen uitvoerrechten. Waarnemingen buiten de drie beoordeelde catalogusrecepten blijven een voorstel of blokkade en worden niet als werkende workers geteld.

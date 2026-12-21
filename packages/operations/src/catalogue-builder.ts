@@ -66,6 +66,20 @@ function compile(recipe:Recipe){
   ].join("\n");
 }
 
+/** Source and contract pinned to the checked-out recipe, not to an uploaded manifest. */
+export function reviewedCatalogueMaterial(role:string){
+  if(!hasCatalogueRecipe(role))throw new Error("no reviewed recipe for this role");
+  const bp=workerBlueprint(role);
+  if(!bp)throw new Error("recipe lacks a catalog role");
+  const recipe=recipes[role],suite="catalogue-"+role+"-v1";
+  const contract=(()=>{
+    return {id:role,version,name:bp.name,specialization:bp.specialization,taskKinds:[...bp.taskKinds],
+      inputSchema:recipe.input,outputSchema:recipe.output,tools:[],requestedPermissions:[],
+      modelPolicy:{preferred:"deterministic"},testSuite:suite,stopConditions:["invalid-input","fixture-failed","source-drift"]};
+  })();
+  return {source:compile(recipe),contract,suite,total:recipe.fixtures.length+1};
+}
+
 export async function buildCatalogueWorker(role:string,outDir:string,issuer?:WorkerIssuer){
   if(!hasCatalogueRecipe(role))throw new Error("no reviewed recipe for this role");
   const bp=workerBlueprint(role);
@@ -85,9 +99,7 @@ export async function buildCatalogueWorker(role:string,outDir:string,issuer?:Wor
     if(bytes!==source)throw new Error("worker changed during fixture tests");
     const sourceSha256=createHash("sha256").update(bytes).digest("hex");
     const tests={passed:recipe.fixtures.length+1,total:recipe.fixtures.length+1};
-    const contract={id:role,version,name:bp.name,specialization:bp.specialization,taskKinds:[...bp.taskKinds],
-      inputSchema:recipe.input,outputSchema:recipe.output,tools:[],requestedPermissions:[],
-      modelPolicy:{preferred:"deterministic"},testSuite:suite,stopConditions:["invalid-input","fixture-failed","source-drift"]};
+    const contract=reviewedCatalogueMaterial(role).contract;
     const manifest={role,version,sourceSha256,suite,tests,status:"candidate-tested",requestedPermissions:[]};
     const certification=await persistWorkerProof(temp,contract,bytes,{suite,sourceSha256,...tests},issuer);
     await writeFile(join(temp,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx",mode:0o600});

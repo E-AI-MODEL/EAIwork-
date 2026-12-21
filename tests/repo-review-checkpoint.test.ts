@@ -39,9 +39,18 @@ test("scheduled pilot is main-only, reads GitHub and brings forward only the ope
   assert.match(y,/persist-credentials: false/);
   assert.doesNotMatch(y,/pull_request_target|write:|git push/);
   assert.match(y,/EAI_REQUIRE_WORKER_CERTIFICATE: '1'/);
-  assert.deepEqual([...y.matchAll(/secrets\.([A-Z_]+)/g)].map(m=>m[1]),["EAI_WORKER_SIGN_PEM","EAI_WORKER_VERIFY_PEM"]);
+  assert.deepEqual([...y.matchAll(/secrets\.([A-Z_]+)/g)].map(m=>m[1]),["EAI_WORKER_SIGN_PEM","EAI_WORKER_VERIFY_PEM","EAI_WORKER_VERIFY_PEM"]);
   assert.match(y,/Nothing was run or activated/);
   const uses=y.split("\n").filter(l=>l.includes("uses:"));
-  assert.equal(uses.length,5);
+  assert.equal(uses.length,8);
   assert.ok(uses.every(l=>/@[0-9a-f]{40}(?:\s|$)/.test(l)));
+});
+
+test("the separate catalogue review job does not get the Builder private key",()=>{
+  const y=readFileSync(new URL("../.github/workflows/repo-review.yml",import.meta.url),"utf8");
+  const verifier=y.split("\n  review-catalogue:\n")[1];
+  assert.ok(verifier);
+  assert.match(verifier,/needs: public-pilot/);
+  assert.match(verifier,/catalog-review/);
+  assert.doesNotMatch(verifier,/SIGN_PEM|SIGN_KEY/);
 });

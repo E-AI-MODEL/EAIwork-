@@ -123,3 +123,40 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+  review-catalogue:
+    needs: public-pilot
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: repo-review-journal
+          path: .review-journal
+      - name: Controleer kandidaten onafhankelijk van de Builder
+        shell: bash
+        env:
+          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
+          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+        run: |
+          set -euo pipefail
+          test -n "$EAI_WORKER_ISSUER"
+          test -n "$WORKER_VERIFY_PEM"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$WORKER_VERIFY_PEM" > "$key"
+          unset WORKER_VERIFY_PEM
+          node packages/cli/src/eai.ts catalog-review .review-journal/catalogue "$EAI_WORKER_ISSUER" "$key" > independent-review.json
+          {
+            echo '## Aparte workercontrole'
+            node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("independent-review.json","utf8"));for(const row of r.rows)console.log("- "+row.role+": "+row.status+" ("+row.checks+" onafhankelijke controles)");'
+            echo 'Deze controle geeft geen uitvoerrechten.'
+          } >> "$GITHUB_STEP_SUMMARY"
