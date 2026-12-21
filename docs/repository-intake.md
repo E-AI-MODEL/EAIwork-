@@ -139,4 +139,8 @@ De geplande GitHub-proef vereist voor deze beperkte CI-Builder `EAI_WORKER_ISSUE
 - **Micro:** elk kandidaatpakket heeft precies één workerversie, contract, bronhash en een controleerbaar certificaat. Een onafhankelijke GitHub-job krijgt alleen de publieke verificatiesleutel en het checkpoint. Een veranderd of niet passend pakket wordt niet geaccepteerd.
 - **Nano:** de controleworker herhaalt per kandidaat enkele kleine positieve en negatieve gevallen op lokaal geregenereerde bron die exact overeenkomt. Hij importeert geen geüploade code. Dit toetst gedrag van de betreffende bewerking, niet de inhoudelijke juistheid van een missie of een AtomCapsule.
 
-De Builder kan zichzelf niet vrijgeven. De controlejob geeft ook geen uitvoerrechten. Waarnemingen buiten de drie beoordeelde catalogusrecepten blijven een voorstel of blokkade en worden niet als werkende workers geteld.
+De Builder kan zichzelf niet vrijgeven. De controlejob geeft ook geen uitvoerrechten. Waarnemingen buiten de beoordeelde catalogusrecepten blijven een voorstel of blokkade en worden niet als werkende workers geteld.
+
+### Nieuwe kandidaten over meerdere rondes
+
+Als een samengestelde kandidaat nog ontbreekt, bouwt EAIwork maximaal één zo'n kandidaat per ronde. De wachtrij gaat mee in het checkpoint. Een volgende ronde houdt een intact pakket vast en pakt de volgende beschikbare combinatie op. De eerste combinaties binden een bekende bron-ID aan een opgegeven revisie en vergelijken verlangde met geleverde onderdeel-ID's. Ze zoeken zelf geen bronnen en beoordelen geen inhoud. De wachtrij geeft geen uitvoerrechten of vrijgave. Rollen die geen beoordeelde combinatie hebben, worden niet met willekeurige code gevuld.
