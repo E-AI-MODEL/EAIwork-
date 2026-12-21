@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
-import {buildCatalogueWorker} from "../../operations/src/catalogue-builder.ts";
+import {buildCatalogueWorker,reconcileCatalogueWorkers} from "../../operations/src/catalogue-builder.ts";
 import {buildTextWorker} from "../../operations/src/source-worker-builder.ts";
 import {discoverAccountRepositories,reviewAccount} from "../../operations/src/account-intake.ts";
 import {reviewLoop} from "../../operations/src/repo-review-loop.ts";
@@ -100,6 +100,10 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
+} else if (cmd==="catalog-reconcile" && args.length===2) {
+  const issuer=await workerIssuerFromEnvironment(process.env);
+  if(!issuer)throw new Error("catalogue recovery requires a trusted issuer");
+  console.log(JSON.stringify(await reconcileCatalogueWorkers(args[0],args[1],issuer),null,2));
 } else if (cmd==="catalog-build" && args.length===2) {
   console.log(JSON.stringify(await buildCatalogueWorker(args[0],args[1],await workerIssuerFromEnvironment(process.env)),null,2));
 } else if (cmd==="build-worker" && args.length===2) {

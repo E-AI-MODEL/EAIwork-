@@ -69,6 +69,9 @@ jobs:
           node packages/cli/src/eai.ts repo-review examples/repo-review-public.json .review-journal > review-result.json || rc=$?
           if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
           node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));if(!Array.isArray(r.checked)||r.checked.length!==2||!Array.isArray(r.reviewed)||!Array.isArray(r.awaitingJobEvidence))process.exit(2);console.log(JSON.stringify({checked:r.checked.map(x=>({repository:x.repository,status:x.status})),new:r.reviewed.length,openEvidence:r.awaitingJobEvidence.length}));'
+          node packages/cli/src/eai.ts catalog-reconcile .review-journal/catalogue "$keys/catalogue-next" > catalogue-result.json
+          if [[ -d .review-journal/catalogue ]]; then mv .review-journal/catalogue "$keys/previous-catalogue"; fi
+          mv "$keys/catalogue-next" .review-journal/catalogue
           test -f .review-journal/worker-events.head
           touch .review-journal/worker-events.jsonl
           node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try{if(!s.verify().ok)process.exitCode=1;}finally{s.close()}'
@@ -80,6 +83,11 @@ jobs:
           path: |
             .review-journal/worker-events.head
             .review-journal/worker-events.jsonl
+            .review-journal/catalogue/holds.json
+            .review-journal/catalogue/*/worker.ts
+            .review-journal/catalogue/*/contract.json
+            .review-journal/catalogue/*/manifest.json
+            .review-journal/catalogue/*/certificate.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
@@ -94,6 +102,7 @@ jobs:
             if [[ "$JOB_STATUS" == "success" && -s review-result.json ]]; then
               node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));console.log("- Repositories in deze ronde: "+r.checked.length+"\n- Nieuwe beoordeelde runs: "+r.reviewed.length+"\n- Runs die nog jobbewijs missen: "+r.awaitingJobEvidence.length);'
               if [[ -f .review-incomplete ]]; then echo '- Resultaat: onvolledige leesronde.'; fi
+              node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("catalogue-result.json","utf8"));for(const x of r.rows)console.log("- Catalogus: "+x.role+": "+x.status+(x.reason?" ("+x.reason+")":""));'
               echo '- Journaal: zie het artifact `repo-review-journal`.'
               echo '- Dit is rondebewijs, geen live-vrijgave van alle workers.'
             else

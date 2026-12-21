@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync} from "node:crypto";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {buildCatalogueWorker,catalogueRecipeIds} from "../packages/operations/src/catalogue-builder.ts";
+import {buildCatalogueWorker,catalogueRecipeIds,reconcileCatalogueWorkers} from "../packages/operations/src/catalogue-builder.ts";
 import {verifyWorkerBundle} from "../packages/operations/src/worker-certificate.ts";
 import {workerDirectory} from "../packages/operations/src/repo-intake.ts";
 import {emptyOps} from "../packages/operations/src/registry.ts";
@@ -36,5 +36,27 @@ test("each approved recipe emits executable exact bytes with a verifiable candid
       await assert.rejects(buildCatalogueWorker(role,target,issuer),/already exists/);
     }
     await assert.rejects(buildCatalogueWorker("unknown",join(root,"missing"),issuer),/no reviewed recipe/);
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("recovery rebuilds a missing package, retains healthy work and remembers drift without activating anything",async()=>{
+  const root=await mkdtemp(join(tmpdir(),"eai-catalogue-recovery-"));
+  const issuer={id:"catalogue-recovery",...generateKeyPairSync("ed25519")};
+  const first=join(root,"first"),second=join(root,"second"),third=join(root,"third");
+  try{
+    const a=await reconcileCatalogueWorkers(join(root,"missing"),first,issuer);
+    assert.ok(a.rows.every(x=>x.status==="built"));
+    await rm(join(first,"source-deduplicator"),{recursive:true});
+    await writeFile(join(first,"statistics-analyzer","worker.ts"),"throw new Error('drift');");
+    const b=await reconcileCatalogueWorkers(first,second,issuer);
+    assert.deepEqual(b.rows.map(x=>[x.role,x.status]),[
+      ["dependency-mapper","verified"],["source-deduplicator","built"],["statistics-analyzer","held"],
+    ]);
+    assert.equal(b.activations,0);
+    assert.match(await readFile(join(first,"statistics-analyzer","worker.ts"),"utf8"),/drift/);
+    await assert.rejects(readFile(join(second,"statistics-analyzer","worker.ts")),/ENOENT/);
+    const c=await reconcileCatalogueWorkers(second,third,issuer);
+    assert.equal(c.rows.find(x=>x.role==="statistics-analyzer")?.reason,"previous-hold");
+    assert.equal(c.rows.find(x=>x.role==="source-deduplicator")?.status,"verified");
   }finally{await rm(root,{recursive:true,force:true});}
 });
