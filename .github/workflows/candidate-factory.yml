@@ -1,0 +1,70 @@
+name: EAIwork candidate factory
+on:
+  pull_request:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Genereer, draai en certificeer honderd kandidaatworkers
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/candidate-batch"
+          node --input-type=module -e '
+            import {generateKeyPairSync} from "node:crypto";
+            import {writeFileSync} from "node:fs";
+            import {join} from "node:path";
+            import {buildCandidateBatch} from "./packages/operations/src/candidate-batch.ts";
+            const root=join(process.env.RUNNER_TEMP,"candidate-batch");
+            const issuer={id:"github-candidate-fixtures",...generateKeyPairSync("ed25519")};
+            const result=await buildCandidateBatch(join(root,"packages"),issuer);
+            if(result.built!==100||result.admitted!==0)throw new Error("incorrect candidate batch count");
+            writeFileSync(join(root,"public.pem"),issuer.publicKey.export({type:"spki",format:"pem"}),{flag:"wx",mode:0o600});
+            console.log(JSON.stringify(result));'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-worker-code
+          path: ${{ runner.temp }}/candidate-batch/
+          if-no-files-found: error
+          retention-days: 7
+
+  independent-review:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-worker-code
+          path: ${{ runner.temp }}/downloaded-candidates
+      - name: Controleer alle certificaten en voer eigen fixtures uit
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import {appendFileSync,readFileSync} from "node:fs";
+            import {join} from "node:path";
+            import {reviewCandidateBatch} from "./packages/operations/src/candidate-batch.ts";
+            const root=join(process.env.RUNNER_TEMP,"downloaded-candidates");
+            const result=await reviewCandidateBatch(join(root,"packages"),"github-candidate-fixtures",readFileSync(join(root,"public.pem"),"utf8"));
+            if(result.checked!==100||result.admitted!==0)throw new Error("incorrect verified batch count");
+            console.log(JSON.stringify(result));
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Kandidaatworkers\n"+result.checked+" uitgevoerde en gecontroleerde varianten, "+result.families+" bewerkingsfamilies. Geen live-vrijgave.\n");'
