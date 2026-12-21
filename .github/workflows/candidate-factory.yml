@@ -2,7 +2,7 @@ name: EAIwork candidate factory
 on:
   pull_request:
   schedule:
-    - cron: '37 4 * * *'
+    - cron: '37 * * * *'
   workflow_dispatch: {}
 permissions:
   contents: read

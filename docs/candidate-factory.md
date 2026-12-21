@@ -4,7 +4,7 @@ GitHub bouwt 100 afzonderlijke TypeScript-pakketten uit tien begrensde bewerking
 
 Elk pakket bevat `worker.ts`, `contract.json`, `manifest.json` en een apart `certificate.json`. De Builder voert de gegenereerde code uit vóór ondertekening. Het certificaat bindt bron, contract, versie en fixture-resultaat. Een tweede GitHub-job krijgt alleen de publieke testsleutel, controleert de exacte bytes en draait een tweede set gevallen op onafhankelijk geregenereerde code. Hij registreert, activeert en publiceert geen worker.
 
-Het artifact `candidate-worker-code` bevat de broncode, testcertificaten, index en publieke testsleutel. Geen privésleutel. De geplande ronde staat op 04:37 UTC; hij kan pas vanaf de standaardbranch lopen. De public-pilot en het normale register blijven de route naar inzet.
+Het artifact `candidate-worker-code` bevat de broncode, testcertificaten, index en publieke testsleutel. Geen privésleutel. De geplande ronde controleert elk uur op minuut 37 of er een volgende batch klaarstaat. De planning werkt alleen vanaf de standaardbranch. De public-pilot en het normale register blijven de route naar inzet.
 
 ## Drie uitvoerders boven de bewerkingsworkers
 

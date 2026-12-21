@@ -47,7 +47,7 @@ async function main(){
     appendFileSync(process.env.GITHUB_OUTPUT!,"cohort="+(n??"complete")+"\nprogress="+JSON.stringify(p)+"\n");return;
   }
   if(mode!=="lookup"||process.env.GITHUB_REPOSITORY!==OWNER_REPO||
-    process.env.GITHUB_REF!=="refs/heads/main"||process.env.GITHUB_EVENT_NAME!=="schedule"||
+    process.env.GITHUB_REF!=="refs/heads/main"||process.env.GITHUB_EVENT_NAME!=="schedule"||process.env.GITHUB_RUN_ATTEMPT!=="1"||
     !process.env.GH_TOKEN||!process.env.GITHUB_OUTPUT)throw new Error("lookup is main/schedule only");
   const get=async(path:string)=>{
     const response=await fetch("https://api.github.com/repos/"+OWNER_REPO+"/actions/"+path,{
@@ -63,7 +63,7 @@ async function main(){
     const data=await get("runs/"+run+"/artifacts?name="+ARTIFACT+"&per_page=100");
     if(data.total_count!==1||!Array.isArray(data.artifacts)||data.artifacts.length!==1||
        data.artifacts[0]?.name!==ARTIFACT||data.artifacts[0]?.expired!==false||
-       data.artifacts[0]?.size_in_bytes<1||data.artifacts[0]?.size_in_bytes>32768)
+       !Number.isSafeInteger(data.artifacts[0]?.size_in_bytes)||data.artifacts[0]?.size_in_bytes<1||data.artifacts[0]?.size_in_bytes>32768)
       throw new Error("previous candidate progress missing or expired; refusing to restart the sequence");
   }
   appendFileSync(process.env.GITHUB_OUTPUT,"run_id="+(run??"")+"\n");
