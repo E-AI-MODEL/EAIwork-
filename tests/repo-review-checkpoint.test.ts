@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {priorRun,checkpointAvailable} from "../scripts/repo-review-checkpoint.ts";
+import {priorRun,checkpointAvailable,initialBootstrapCandidates,journalAbsent} from "../scripts/repo-review-checkpoint.ts";
 
 const context={repository:"E-AI-MODEL/EAIwork-",ref:"refs/heads/main",runNumber:7,runAttempt:1};
 const run=(id:number,run_number:number,extra={})=>({id,run_number,head_branch:"main",
@@ -53,4 +53,22 @@ test("the separate catalogue review job does not get the Builder private key",()
   assert.match(verifier,/needs: public-pilot/);
   assert.match(verifier,/catalog-review/);
   assert.doesNotMatch(verifier,/SIGN_PEM|SIGN_KEY/);
+});
+
+test("initial recovery only accepts manual main dispatch with a complete failed history",()=>{
+  const retry={...context,runNumber:3};
+  const first=run(50793545827,1,{conclusion:"failure"});
+  const second=run(999,2,{conclusion:"failure"});
+  const current=run(1000,3,{status:"in_progress",conclusion:null,event:"workflow_dispatch"});
+  const rows=[current,second,first];
+  assert.deepEqual(initialBootstrapCandidates(rows,retry,"workflow_dispatch",3),[999,50793545827]);
+  assert.throws(()=>initialBootstrapCandidates(rows,retry,"schedule",3),/manual/);
+  assert.throws(()=>initialBootstrapCandidates(rows,retry,"workflow_dispatch",4),/complete/);
+  assert.throws(()=>initialBootstrapCandidates([current,second],retry,"workflow_dispatch",2),/refused/);
+  assert.throws(()=>initialBootstrapCandidates([current,{...second,conclusion:"success"},first],retry,"workflow_dispatch",3),/refused/);
+  assert.throws(()=>initialBootstrapCandidates([current,{...second,head_repository:{full_name:"Someone/Copy"}},first],retry,"workflow_dispatch",3),/refused/);
+  assert.throws(()=>initialBootstrapCandidates(rows,{...retry,runAttempt:2},"workflow_dispatch",3),/manual/);
+  assert.equal(journalAbsent([],0),true);
+  assert.equal(journalAbsent([],1),false);
+  assert.equal(journalAbsent([{name:"repo-review-journal",expired:true}],1),false);
 });

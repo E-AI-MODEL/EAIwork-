@@ -29,6 +29,30 @@ export function checkpointAvailable(artifacts:unknown):boolean{
     artifacts.filter(x=>x?.name===ARTIFACT).length===1;
 }
 
+// A deliberately narrow recovery for the first scheduled attempt that never ran.
+const INITIAL_FAILURE=50793545827;
+
+export function initialBootstrapCandidates(runs:unknown,context:RunContext,event:string,total:unknown):number[]{
+  if(event!=="workflow_dispatch"||context.runAttempt!==1||context.runNumber<2||
+     !Array.isArray(runs)||total!==runs.length||runs.length>10)
+    throw new Error("initial bootstrap requires a complete, small history and a manual main run");
+  const previous=runs.filter(r=>r?.run_number<context.runNumber);
+  if(previous.length!==context.runNumber-1||
+     new Set(previous.map(r=>r.run_number)).size!==previous.length||
+     new Set(previous.map(r=>r.id)).size!==previous.length||
+     !previous.some(r=>r.id===INITIAL_FAILURE&&r.run_number===1)||
+     previous.some(r=>!Number.isSafeInteger(r.id)||r.id<=0||!Number.isSafeInteger(r.run_number)||r.run_number<1||
+       r.head_branch!=="main"||r.head_repository?.full_name?.toLowerCase()!==REPOSITORY.toLowerCase()||
+       !["schedule","workflow_dispatch"].includes(r.event)||r.status!=="completed"||r.conclusion!=="failure"))
+    throw new Error("initial bootstrap refused: prior history is not exclusively failed first runs");
+  return previous.map(r=>r.id);
+}
+
+export function journalAbsent(artifacts:unknown,total:unknown):boolean{
+  return Array.isArray(artifacts)&&total===artifacts.length&&artifacts.length<=100&&
+    artifacts.every(a=>a&&typeof a.name==="string"&&a.name!==ARTIFACT);
+}
+
 async function main(){
   const token=process.env.GH_TOKEN;
   const output=process.env.GITHUB_OUTPUT;
@@ -46,8 +70,18 @@ async function main(){
   };
   if(context.repository.toLowerCase()!==REPOSITORY.toLowerCase()||context.ref!=="refs/heads/main"||
      context.runAttempt!==1)throw new Error("checkpoint lookup only runs on original default-branch runs");
-  const {workflow_runs:runs}=await get("workflows/"+WORKFLOW+"/runs?branch=main&per_page=100");
-  const run=priorRun(runs,context);
+  const {workflow_runs:runs,total_count:total}=await get("workflows/"+WORKFLOW+"/runs?branch=main&per_page=100");
+  let run:number|null;
+  try { run=priorRun(runs,context); }
+  catch(error) {
+    if(!(error instanceof Error)||error.message!=="previous successful journal checkpoint was not found")throw error;
+    const candidates=initialBootstrapCandidates(runs,context,process.env.GITHUB_EVENT_NAME??"",total);
+    for(const id of candidates){
+      const {artifacts,total_count}=await get("runs/"+id+"/artifacts?name="+ARTIFACT+"&per_page=100");
+      if(!journalAbsent(artifacts,total_count))throw new Error("initial bootstrap refused: prior journal exists or cannot be ruled out");
+    }
+    run=null;
+  }
   if(run!==null){
     const {artifacts,total_count}=await get("runs/"+run+"/artifacts?name="+ARTIFACT+"&per_page=100");
     if(!Array.isArray(artifacts)||artifacts.length!==total_count||!checkpointAvailable(artifacts))
