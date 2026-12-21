@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { agreement, coverage, distribution, lintPack, propagate, replay, reviewSignals, runRules, weakestLink } from "../../core/src/index.ts";
 import { Store } from "../../server/src/store.ts";
 import { SignedFileAnchorVerifier, SignedFileAnchorWitness } from "../../server/src/witness.ts";
+import {buildCatalogueWorker} from "../../operations/src/catalogue-builder.ts";
 import {buildTextWorker} from "../../operations/src/source-worker-builder.ts";
 import {discoverAccountRepositories,reviewAccount} from "../../operations/src/account-intake.ts";
 import {reviewLoop} from "../../operations/src/repo-review-loop.ts";
@@ -99,6 +100,8 @@ if (cmd === "lint-pack") {
       }
     }finally{ops.close();}
   }
+} else if (cmd==="catalog-build" && args.length===2) {
+  console.log(JSON.stringify(await buildCatalogueWorker(args[0],args[1],await workerIssuerFromEnvironment(process.env)),null,2));
 } else if (cmd==="build-worker" && args.length===2) {
   console.log(JSON.stringify(await buildTextWorker(readJson(args[0]),args[1],await workerIssuerFromEnvironment(process.env)),null,2));
 } else if(cmd==="verify-worker"&&args.length===3){

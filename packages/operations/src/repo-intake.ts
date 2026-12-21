@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import type {OpsStore} from "./store.ts";
 import {catalogOverview,selectWorker, type RuntimeInventory} from "./selector.ts";
+import {hasCatalogueRecipe} from "./catalogue-builder.ts";
 import {CI_WORKER_POLICY} from "./ci-worker-contract.ts";
 import type {OpsState} from "./registry.ts";
 
@@ -38,7 +39,14 @@ export function workerDirectory(state: OpsState, inventory: RuntimeInventory) {
       policy:CI_WORKER_POLICY.id,
       finished:state.history.filter(e=>e.event.type==="intake.candidate-output"&&e.event.policy===CI_WORKER_POLICY.id).length,
     }],
-    designs:catalogOverview(state,inventory).workers.filter(b=>b.group!=="maatwerk"),
+    designs:catalogOverview(state,inventory).workers.filter(b=>b.group!=="maatwerk").map(role=>{
+      const match=selectWorker({taskKind:role.taskKinds[0]},state,inventory).matches.find(m=>m.workerId===role.id);
+      const decision=match?.canConsider?"use-registered":
+        role.registryStage!=="unregistered"?"wait-registered-block":
+        hasCatalogueRecipe(role.id)?"build-reviewed-recipe":
+        role.implementation.reference?"wait-no-task-adapter":"wait-no-reviewed-recipe";
+      return {...role,plan:{decision,blocker:decision==="wait-registered-block"?match?.reason??"registration-mismatch":null}};
+    }),
     workers:versions.map(w=>{
       const c=w.contract;
       const active=state.workers[c.id]?.contract.version===c.version;

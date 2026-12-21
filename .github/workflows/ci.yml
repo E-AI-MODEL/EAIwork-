@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/ci-source-worker.test.ts tests/repo-review-checkpoint.test.ts tests/live-worker-coverage.test.ts | tee rehearsal.tap
+          node --test tests/catalogue-builder.test.ts tests/ci-source-worker.test.ts tests/repo-review-checkpoint.test.ts tests/live-worker-coverage.test.ts | tee rehearsal.tap
           grep -q '^# skipped 0$' rehearsal.tap
           {
             echo '## EAIwork zonder Cloudflare: PR-proef'
