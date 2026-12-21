@@ -38,6 +38,13 @@ test("old locally saved demo entries stay in the journal but disappear from the 
     const catalog=await get("/ops/catalog");
     assert.equal(catalog.counts.registered,0);
     assert.equal(catalog.counts.ready,0);
+    assert.equal(catalog.counts.codeLinked,7);
+    assert.equal(catalog.counts.selectable,0);
+    const builder=catalog.workers.find((role:any)=>role.id==="worker-assembler");
+    assert.equal(builder.implementation.status,"bounded-component");
+    assert.equal(builder.implementation.reference.test,"tests/source-worker-builder.test.ts");
+    assert.equal(builder.implementation.availability,"unregistered");
+
     assert.ok(catalog.workers.every((item:any)=>item.registryStage==="unregistered"),
       "design templates must not be presented as registered workers");
     assert.deepEqual(Object.keys((await get("/ops/missions")).missions),[]);

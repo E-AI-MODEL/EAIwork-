@@ -17,7 +17,7 @@ export function inspectMissionWorkerNeeds(
   state:OpsState,missionId:string,repoSearchRoot?:string,
 ):MissionWorkerNeeds {
   return inspectMissionWorkerNeedsWithInventory(
-    state,missionId,builtinInventoryForState(state,repoSearchRoot));
+    state,missionId,builtinInventoryForState(state,repoSearchRoot),["text-inspect"]);
 }
 
 export interface PreparedWorker {

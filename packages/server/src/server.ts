@@ -1,3 +1,4 @@
+import {CI_WORKER_POLICY} from "../../operations/src/ci-worker-contract.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1037,7 +1038,10 @@ export function makeServer(cfg: Config) {
           catch{return json(res,503,{error:"local queue unavailable"})}
         }
         if (req.method === "GET" && url.pathname === "/ops/catalog") {
-          try { return json(res, 200, catalogOverview(readableOps())); }
+          try {
+            const current=readableOps();
+            return json(res,200,catalogOverview(current,builtinInventoryForState(current,cfg.repoSearchRoot)));
+          }
           catch { return json(res, 503, { error: "operations journal changed or unavailable" }); }
         }
         if (req.method === "GET" && url.pathname === "/ops/verify") {
@@ -1615,6 +1619,7 @@ export function makeServer(cfg: Config) {
           }catch(e){throw new HttpError(422,(e as Error).message)}
         }
         if (req.method === "POST" && url.pathname === "/ops/events") {
+          if(actor.id===CI_WORKER_POLICY.actor)throw new HttpError(403,"worker admission must originate from the native candidate runner");
           requireWritableIntegrity();
           let raw: unknown;
           try { raw = JSON.parse((await readBody(req, maxBodyBytes)) || "{}"); }
@@ -1626,6 +1631,7 @@ export function makeServer(cfg: Config) {
             throw new HttpError(422, "operations event must be an object");
           }
           if ((raw as any).type==="quality.record")throw new HttpError(403,"quality measurements must originate from a server-side evaluator");
+          if (["intake.observe","intake.triaged","intake.candidate-output"].includes((raw as any).type))throw new HttpError(403,"intake observations must originate from the repository reader");
           if ((raw as any).type==="code.activity")throw new HttpError(403,"code history must originate from the controlled code routes");
           if (["mission.create","mission.extend","mission.release.submit","mission.release.review","mission.release.ci.observe","mission.release.artifact.observe","mission.release.github-artifact.observe","mission.pause","mission.resume","mission.gate.resolve","task.started","task.lease.claim","task.lease.renew","task.lease.expire","task.completed","task.failed","task.retry","task.recover","mission.automation.start","mission.automation.stop"].includes((raw as any).type)) {
             throw new HttpError(403,"mission transitions require their dedicated server route");

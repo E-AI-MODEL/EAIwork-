@@ -45,6 +45,7 @@ function trustedFixture(state:OpsState,id:string,version:string):string|undefine
 /** Pure, input-free overview. Never exposes task text, secrets or model prompts. */
 export function inspectMissionWorkerNeedsWithInventory(
   state:OpsState,missionId:string,inventory:RuntimeInventory,
+  builderKinds:readonly string[]=["text-inspect","csv-dashboard"],
 ):MissionWorkerNeeds {
   const m=state.missions[missionId];
   if(!m)throw new Error("unknown mission");
@@ -76,9 +77,9 @@ export function inspectMissionWorkerNeedsWithInventory(
       }
       continue;
     }
-    if(task.taskKind==="text-inspect"&&!state.workers["text-inspector"]){
+    if(task.taskKind==="text-inspect"&&builderKinds.includes(task.taskKind)&&!state.workers["text-inspector"]){
       row("buildable","text-inspector","Bestaande Builder kan twee vertrouwde lokale tekstbewerkingen combineren");
-    }else if(task.taskKind==="csv-dashboard"&&!state.workers["csv-dashboard-renderer"]){
+    }else if(task.taskKind==="csv-dashboard"&&builderKinds.includes(task.taskKind)&&!state.workers["csv-dashboard-renderer"]){
       row("buildable","csv-dashboard-renderer","Bestaande Builder kan vaste CSV-parser en HTML-renderer samenstellen en testen");
     }else{
       row("unsupported",null,"Geen geteste Builder-receptuur voor deze taaksoort");

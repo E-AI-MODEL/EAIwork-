@@ -1,0 +1,5 @@
+{
+  "id": "text-review-prep",
+  "version": "1.0.0",
+  "steps": ["normalize-space", "dedupe-lines"]
+}

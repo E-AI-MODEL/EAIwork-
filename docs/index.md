@@ -29,3 +29,5 @@ Documenten met een datum in de naam zijn momentopnamen en worden niet bijgewerkt
 | Uitgifte | [controle van lokale artifactbytes](local-artifact-byte-check-v0.1.md), [dashboardcontract](dashboard-product-contract-v0.1.md), [productielijn uit Shadowseed](shadowseed-production-line-adoption-v0.1.md) |
 | Modelonderzoek (verleent geen autoriteit) | [lessen uit Z.ai](zai-lessons-and-evaluation.md), [diagnostiek van modelvergelijking](model-comparison-diagnostics.md) |
 | Momentopnamen | [bouwplan 10 november](buildplan-eaiwork-2026-11-10.md), [repositorycontrole 10 november](repository-review-2026-11-10.md), [echte GitHub-artifactproef](github-artifact-real-proof-2026-11-10.md), [alignmentrapport 10 november](alignment/alignment-rapport-2026-11-10.md) |
+
+- **GitHub-intake en workerregister:** [aansluiten, herhalen en uitkomsten lezen](repository-intake.md).

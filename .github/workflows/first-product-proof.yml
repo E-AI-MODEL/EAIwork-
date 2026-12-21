@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 4 * * *'
+    - cron: '23 16 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Prepare real Docker tests
+        if: github.event_name != 'schedule'
         run: |
           set -euo pipefail
           docker version
@@ -52,6 +56,7 @@ jobs:
             --data '{"model":"qwen2.5-coder:3b","prompt":"Say ready.","stream":false,"options":{"num_predict":12}}' \
             http://127.0.0.1:11434/api/generate > /dev/null
       - name: Produce and check a real model-generated product
+        if: github.event_name != 'schedule'
         env:
           EAI_FIRST_PRODUCT_MODEL: qwen2.5-coder:3b
           EAI_FIRST_PRODUCT_EXPECTED_DIGEST: f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225
@@ -59,9 +64,27 @@ jobs:
           EAI_FIRST_PRODUCT_OUTPUT_DIR: dist/first-product-proof
         run: npm run proof:first-product
       - name: Save tested product and measured model provenance
+        if: github.event_name != 'schedule'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eaiwork-first-product-proof
           path: dist/first-product-proof/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Maak een Builder- en testopdracht voor een ontbrekende catalogusrol
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/catalogue-proposal"
+          node --input-type=module -e 'import {proposeCatalogueSpecification} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeCatalogueSpecification(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-proposal/proposal.json"
+          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-proposal/proposal.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Nieuwe catalogusopdracht\nRol: "+r.assignment.role+"\n\nBuilder- en testvoorstel opgeslagen. Niets uitgevoerd of vrijgegeven.\n");'
+      - name: Bewaar uitsluitend het voorstel voor de volgende beoordeling
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-proposal
+          path: ${{ runner.temp }}/catalogue-proposal/proposal.json
+          if-no-files-found: error
+          retention-days: 7

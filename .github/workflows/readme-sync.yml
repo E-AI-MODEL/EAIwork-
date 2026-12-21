@@ -1,0 +1,85 @@
+name: EAIwork README sync
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'tests/**'
+      - 'scripts/update-readme.ts'
+      - 'README.md'
+      - '.github/workflows/repo-review.yml'
+      - '.github/workflows/readme-sync.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eaiwork-generated-readme
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Herbouw het README-overzicht
+        id: generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run readme:update
+          npm run readme:check
+          changed="$(git status --porcelain=v1 --untracked-files=all)"
+          case "$changed" in
+            '') echo 'changed=false' >> "$GITHUB_OUTPUT" ;;
+            ' M README.md') echo 'changed=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'Unverwachte wijziging; geen PR gemaakt' >&2; exit 1 ;;
+          esac
+      - name: Open alleen een README-PR
+        if: steps.generate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "E-AI-MODEL/EAIwork-"
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$(git status --porcelain=v1 --untracked-files=all)" = " M README.md"
+          branch="eaiwork/readme-$GITHUB_SHA"
+          open="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --limit 100 --json headRefName,headRepositoryOwner --jq '.[] | select(.headRepositoryOwner.login=="E-AI-MODEL" and (.headRefName|startswith("eaiwork/readme-"))).headRefName')"
+          if [[ -n "$open" ]]; then
+            echo "Er staat al een README-voorstel open."
+            exit 0
+          fi
+          existing="$(git ls-remote --heads origin "refs/heads/$branch")"
+          if [[ -n "$existing" ]]; then
+            gh auth setup-git --hostname github.com
+            git fetch --no-tags --depth=2 origin "refs/heads/$branch"
+            test "$(git show -s --format=%P FETCH_HEAD)" = "$GITHUB_SHA"
+            test "$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD)" = "README.md"
+            git show FETCH_HEAD:README.md | cmp - README.md
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- README.md
+            test "$(git diff --cached --name-only)" = "README.md"
+            git commit -m "Werk het gegenereerde README-overzicht bij"
+            gh auth setup-git --hostname github.com
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "Werk het gegenereerde README-overzicht bij" \
+            --body "Door EAIwork gegenereerd. Alleen het statusblok in README.md is bijgewerkt. Dit is geen vrijgave."

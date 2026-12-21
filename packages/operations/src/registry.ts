@@ -1,3 +1,5 @@
+import {CI_WORKER_EVIDENCE,CI_WORKER_POLICY,isCiWorkerContract} from "./ci-worker-contract.ts";
+import {CI_TRIAGE_VERSION,intakeFindingValid,validCiSourceReceipt,validJobIds,type CiSourceReceipt,type RepoIntakeFinding} from "./intake-record.ts";
 import { applyMissionEvent, type MissionEvent, type MissionRecord } from "./missions.ts";
 import {safeDashboardContract} from "./csv-dashboard.ts";
 /**
@@ -67,6 +69,9 @@ export interface Defect {
 }
 export type OpsEvent =
   | MissionEvent
+  | {type:"intake.observe"; finding:RepoIntakeFinding}
+  | {type:"intake.candidate-output";finding:RepoIntakeFinding;jobIds:number[];candidate:CiSourceReceipt;policy?:typeof CI_WORKER_POLICY.id}
+  | {type:"intake.triaged"; finding:RepoIntakeFinding; workerVersion:typeof CI_TRIAGE_VERSION; outcome:"needs-investigation"; jobIds:number[]}
   | { type: "code.activity"; proposalId:string; action:"proposed"|"imported"|"tested"|"suite-tested"|"apply-started"|"applied"|"restore-started"|"restored"|"aborted";
       path:string; sourceSha256:string; replacementSha256:string;
       result:"review-required"|"legacy-unverified"|"passed"|"failed"|"unavailable"|"pending"|"applied"|"restored"|"aborted";
@@ -134,7 +139,7 @@ function transitionOps(
   const qualityEvent=e.type==="quality.record";
   const codeEvent=e.type==="code.activity";
   const projectEvent=e.type==="project.check.record";
-  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent;
+  const knownEvent=missionEvent||workerEvent||defectEvent||qualityEvent||codeEvent||projectEvent||e.type==="intake.observe"||e.type==="intake.triaged"||e.type==="intake.candidate-output";
   // A mission event can only change one mission; copy the dictionary and that
   // one record, not every unrelated mission and all its task results.
   const copyAffectedMission=():OpsState["missions"]=>{
@@ -155,6 +160,46 @@ function transitionOps(
   if (e.type === "mission.execution.select" || e.type === "mission.create" || e.type === "mission.extend" || e.type === "mission.release.submit" || e.type === "mission.release.review" || e.type === "mission.release.ci.observe" || e.type === "mission.release.artifact.observe" || e.type === "mission.release.github-artifact.observe" || e.type === "mission.pause" || e.type === "mission.resume" ||
       e.type === "task.started" || e.type === "task.lease.claim" || e.type === "task.lease.renew" || e.type === "task.lease.expire" || e.type === "task.completed" || e.type === "task.failed" || e.type === "task.recover" || e.type === "mission.gate.resolve" || e.type === "task.retry" || e.type === "mission.automation.start" || e.type === "mission.automation.stop") {
     applyMissionEvent(state.missions,e,envelope.actor,envelope.at,verifiedJournalReplay);
+  } else if(e.type==="intake.observe"){
+    if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:repo-intake"||
+       Object.keys(e).length!==2||!intakeFindingValid(e.finding))
+      fail("invalid intake observation");
+    const f=e.finding;
+    if(current.history.some(({event})=>event.type==="intake.observe"&&
+      event.finding.repository.toLowerCase()===f.repository.toLowerCase()&&
+      event.finding.workflow===f.workflow&&event.finding.runId===f.runId))fail("intake observation already recorded");
+  } else if(e.type==="intake.candidate-output"){
+    if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:ci-source-worker"||
+       Object.keys(e).length!==(e.policy===undefined?4:5)||!intakeFindingValid(e.finding)||!validJobIds(e.jobIds)||
+       !validCiSourceReceipt(e.candidate))fail("invalid CI candidate output");
+    if(e.policy===undefined){
+      if(!verifiedJournalReplay)fail("new CI output requires worker-policy admission");
+    }else{
+      const worker=state.workers[e.candidate.id];
+      if(e.policy!==CI_WORKER_POLICY.id||e.candidate.sourceSha256!==CI_WORKER_POLICY.sourceSha256||
+         worker?.stage!=="ready"||worker.releaseEvidence!==CI_WORKER_EVIDENCE||!isCiWorkerContract(worker.contract))
+        fail("CI output requires approved worker contract and source");
+    }
+    const f=e.finding;
+    const same=(g:RepoIntakeFinding)=>g.repository.toLowerCase()===f.repository.toLowerCase()&&
+      g.workflow===f.workflow&&g.runId===f.runId&&g.commit===f.commit;
+    if(!current.history.some(({event})=>event.type==="intake.triaged"&&same(event.finding)&&
+        JSON.stringify([...event.jobIds].sort((a,b)=>a-b))===JSON.stringify([...e.jobIds].sort((a,b)=>a-b)))||
+       current.history.some(({event})=>event.type==="intake.candidate-output"&&same(event.finding)))
+      fail("candidate output requires an unprocessed verified CI job set");
+  } else if(e.type==="intake.triaged"){
+    if(envelope.actor.kind!=="check"||envelope.actor.id!=="check:ci-triage"||
+       Object.keys(e).length!==5||!intakeFindingValid(e.finding)||
+       e.workerVersion!==CI_TRIAGE_VERSION||e.outcome!=="needs-investigation"||
+       !Array.isArray(e.jobIds)||e.jobIds.length<1||e.jobIds.length>100||
+       e.jobIds.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(e.jobIds).size!==e.jobIds.length)
+      fail("invalid CI triage record");
+    const f=e.finding;
+    const same=(g:RepoIntakeFinding)=>g.repository.toLowerCase()===f.repository.toLowerCase()&&
+      g.workflow===f.workflow&&g.runId===f.runId&&g.commit===f.commit;
+    if(!current.history.some(({event})=>event.type==="intake.observe"&&same(event.finding))||
+        current.history.some(({event})=>event.type==="intake.triaged"&&same(event.finding)))
+      fail("CI triage requires an unprocessed exact intake observation");
   } else if(e.type==="project.check.record"){
     // Deliberately no separate project state: the existing durable operations
     // journal is the source of truth. No source contents or user tokens stored.
@@ -276,8 +321,10 @@ function transitionOps(
       }
     }
   } else if (e.type === "worker.register") {
-    requireHuman(envelope.actor);
     const c = e.contract;
+    if(envelope.actor.kind==="check"&&envelope.actor.id===CI_WORKER_POLICY.actor){
+      if(!isCiWorkerContract(c))fail("CI policy cannot register another contract");
+    }else requireHuman(envelope.actor);
     if (!plain(c) || !/^[a-z][a-z0-9-]{2,63}$/.test(c.id) || !/^\d+\.\d+\.\d+$/.test(c.version)) fail("invalid worker id or version");
     meaningful(c.name, "name"); meaningful(c.specialization, "specialization");
     meaningful(c.testSuite, "test suite");
@@ -305,17 +352,22 @@ function transitionOps(
     state.workerVersions[c.id][c.version]=candidate;
     if(!state.workers[c.id])state.workers[c.id]=structuredClone(candidate);
   } else if (e.type === "worker.release") {
-    requireHuman(envelope.actor);
+    const byPolicy=envelope.actor.kind==="check"&&envelope.actor.id===CI_WORKER_POLICY.actor;
+    if(!byPolicy)requireHuman(envelope.actor);
     const active=state.workers[e.id];
     const version=e.version??active?.contract.version;
     const w=version?state.workerVersions[e.id]?.[version]:undefined;
     if(!w)fail("unknown worker version");
     if(w.stage!=="candidate")fail("only a candidate can be released");
+    if(byPolicy&&(!isCiWorkerContract(w.contract)||e.version!==w.contract.version||
+       e.evidenceRef!==CI_WORKER_EVIDENCE))fail("CI policy cannot release another version or contract");
     meaningful(e.evidenceRef,"test evidence");
     const validTest=state.history.some(row=>{
       const event=row.event;
-      if(event.type!=="quality.record"||row.actor.kind!=="check")return false;
+      if(event.type!=="quality.record"||row.actor.kind!=="check"||
+         (byPolicy&&row.actor.id!==CI_WORKER_POLICY.actor))return false;
       const m=event.measurement;
+      if(byPolicy&&(m.cohort!=="fixed-fixtures"||m.denominator!==5))return false;
       return m.workerId===e.id && m.version===w.contract.version &&
         m.evidenceRef===e.evidenceRef && w.contract.taskKinds.includes(m.taskKind) &&
         m.suiteVersion===w.contract.testSuite &&
