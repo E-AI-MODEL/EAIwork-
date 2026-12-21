@@ -9,6 +9,8 @@ import {catalogueRecipeIds,reviewedCatalogueMaterial} from "./catalogue-builder.
 import {verifyWorkerCertificate,workerCertificateSubject} from "./worker-certificate.ts";
 
 const cases:Record<string,{input:unknown;output:unknown;bad:unknown}>={
+  "source-versioner":{input:{sourceId:"base",revision:"r:02"},output:{sourceId:"base",revision:"r:02",qualified:'["base","r:02"]'},bad:{sourceId:"base",revision:"r 02"}},
+  "delivery-check":{input:{required:["d","b","a"],delivered:["a","x"]},output:{matches:false,missing:["d","b"],extra:["x"]},bad:{required:["a"],delivered:["a","a"]}},
   "dependency-mapper":{
     input:{tasks:[{id:"d",dependsOn:["b","a"]},{id:"b",dependsOn:[]},{id:"a",dependsOn:[]}]},
     output:{order:["a","b","d"],blocked:[]},
@@ -37,15 +39,18 @@ export async function reviewCatalogueCheckpoint(root:string,issuer:string,public
   const ids=catalogueRecipeIds();
   if(!Array.isArray(holds)||!holds.every(id=>typeof id==="string"&&ids.includes(id))||holds.length!==new Set(holds).size)
     throw new Error("invalid catalogue holds");
+  const queued:unknown=JSON.parse(await checkedRead(root,"queue.json"));
+  if(!Array.isArray(queued)||queued.length>1||queued.some(id=>!["source-versioner","delivery-check"].includes(id)||holds.includes(id)))
+    throw new Error("invalid catalogue queue");
   const temp=await mkdtemp(join(tmpdir(),"eai-independent-review-"));
-  const rows:{role:string;status:"independently-checked"|"held";checks:number}[]=[];
+  const rows:{role:string;status:"independently-checked"|"held"|"queued";checks:number}[]=[];
   try{
     for(const role of ids){
       const dir=join(root,role);
-      if(holds.includes(role)){
+      if(holds.includes(role)||queued.includes(role)){
         const present=await lstat(dir).then(()=>true,(e:any)=>{if(e.code==="ENOENT")return false;throw e;});
-        if(present)throw new Error("held role contained an executable package");
-        rows.push({role,status:"held",checks:0});continue;
+        if(present)throw new Error("held or queued role contained an executable package");
+        rows.push({role,status:holds.includes(role)?"held":"queued",checks:0});continue;
       }
       if(!(await lstat(dir)).isDirectory())throw new Error("invalid candidate directory");
       const trusted=reviewedCatalogueMaterial(role);

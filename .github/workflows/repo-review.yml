@@ -84,6 +84,7 @@ jobs:
             .review-journal/worker-events.head
             .review-journal/worker-events.jsonl
             .review-journal/catalogue/holds.json
+            .review-journal/catalogue/queue.json
             .review-journal/catalogue/*/worker.ts
             .review-journal/catalogue/*/contract.json
             .review-journal/catalogue/*/manifest.json

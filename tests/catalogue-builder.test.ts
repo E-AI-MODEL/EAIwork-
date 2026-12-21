@@ -45,13 +45,15 @@ test("recovery rebuilds a missing package, retains healthy work and remembers dr
   const first=join(root,"first"),second=join(root,"second"),third=join(root,"third");
   try{
     const a=await reconcileCatalogueWorkers(join(root,"missing"),first,issuer);
-    assert.ok(a.rows.every(x=>x.status==="built"));
+    assert.equal(a.rows.filter(x=>x.status==="built").length,4);
+    assert.equal(a.rows.find(x=>x.role==="delivery-check")?.status,"queued");
     await rm(join(first,"source-deduplicator"),{recursive:true});
     await writeFile(join(first,"statistics-analyzer","worker.ts"),"throw new Error('drift');");
     const b=await reconcileCatalogueWorkers(first,second,issuer);
-    assert.deepEqual(b.rows.map(x=>[x.role,x.status]),[
+    assert.deepEqual(b.rows.filter(x=>!["source-versioner","delivery-check"].includes(x.role)).map(x=>[x.role,x.status]),[
       ["dependency-mapper","verified"],["source-deduplicator","built"],["statistics-analyzer","held"],
     ]);
+    assert.equal(b.rows.find(x=>x.role==="delivery-check")?.status,"built");
     assert.equal(b.activations,0);
     assert.match(await readFile(join(first,"statistics-analyzer","worker.ts"),"utf8"),/drift/);
     await assert.rejects(readFile(join(second,"statistics-analyzer","worker.ts")),/ENOENT/);
@@ -70,7 +72,8 @@ test("independent reviewer accepts exact packages with public key only and rejec
     await reconcileCatalogueWorkers(join(root,"missing"),path,issuer);
     const review=await reviewCatalogueCheckpoint(path,issuer.id,issuer.publicKey);
     assert.equal(review.activations,0);
-    assert.ok(review.rows.every(r=>r.status==="independently-checked"&&r.checks===2));
+    assert.equal(review.rows.filter(r=>r.status==="independently-checked"&&r.checks===2).length,4);
+    assert.equal(review.rows.find(r=>r.role==="delivery-check")?.status,"queued");
     const file=join(path,"statistics-analyzer","manifest.json");
     const claimed=JSON.parse(await readFile(file,"utf8"));
     claimed.tests.passed+=1;

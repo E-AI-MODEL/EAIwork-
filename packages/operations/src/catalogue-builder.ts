@@ -54,8 +54,42 @@ const recipes:Record<string,Recipe>={
   },
 };
 
-export const catalogueRecipeIds=()=>Object.keys(recipes);
-export const hasCatalogueRecipe=(role:string)=>Object.hasOwn(recipes,role);
+// Trusted catalogue specifications are composed at build time from reviewed pure operations.
+// No issue, repository text, model output or remote instruction may select arbitrary code.
+const primitive={
+  "read-source-record":'  const r=row(input,["sourceId","revision"]);const sourceId=identifier(r.sourceId),revision=identifier(r.revision);',
+  "bind-source-revision":'  return {sourceId,revision,qualified:JSON.stringify([sourceId,revision])};',
+  "read-delivery-record":'  const r=row(input,["required","delivered"]);const check=(x:unknown)=>{if(!Array.isArray(x)||x.length>100)bad();const ids=x.map(identifier);if(ids.length!==new Set(ids).size)bad();return ids;};const required=check(r.required),delivered=check(r.delivered);',
+  "compare-delivery-ids":'  const actual=new Set(delivered),wanted=new Set(required);const missing=required.filter(x=>!actual.has(x));const extra=delivered.filter(x=>!wanted.has(x));return {matches:missing.length===0&&extra.length===0,missing,extra};',
+} as const;
+type Step=keyof typeof primitive;
+const compose=(steps:Step[],spec:Omit<Recipe,"body">):Recipe=>({...spec,body:steps.map(s=>primitive[s]).join("\n")});
+const composable:Readonly<Record<string,Recipe>>=Object.freeze({
+  "source-versioner":compose(["read-source-record","bind-source-revision"],{
+    input:obj({sourceId:id,revision:id}),output:obj({sourceId:id,revision:id,qualified:{type:"string"}}),
+    fixtures:[
+      {input:{sourceId:"duo",revision:"2026-01"},output:{sourceId:"duo",revision:"2026-01",qualified:'["duo","2026-01"]'}},
+      {input:{sourceId:"a:b",revision:"c"},output:{sourceId:"a:b",revision:"c",qualified:'["a:b","c"]'}},
+      {input:{sourceId:"a",revision:"b:c"},output:{sourceId:"a",revision:"b:c",qualified:'["a","b:c"]'}},
+    ],
+    bad:{sourceId:"duo"},
+  }),
+  "delivery-check":compose(["read-delivery-record","compare-delivery-ids"],{
+    input:obj({required:arr(id,100),delivered:arr(id,100)}),
+    output:obj({matches:{type:"boolean"},missing:arr(id,100),extra:arr(id,100)}),
+    fixtures:[
+      {input:{required:["a","b"],delivered:["b","a"]},output:{matches:true,missing:[],extra:[]}},
+      {input:{required:["a"],delivered:["b"]},output:{matches:false,missing:["a"],extra:["b"]}},
+      {input:{required:[],delivered:[]},output:{matches:true,missing:[],extra:[]}},
+    ],
+    bad:{required:["a","a"],delivered:["a"]},
+  }),
+});
+const expandable=(role:string)=>Object.hasOwn(composable,role);
+const recipeFor=(role:string)=>expandable(role)?composable[role]:recipes[role];
+
+export const catalogueRecipeIds=()=>[...Object.keys(recipes),...Object.keys(composable)];
+export const hasCatalogueRecipe=(role:string)=>Object.hasOwn(recipes,role)||expandable(role);
 function compile(recipe:Recipe){
   return [
     "// Generated from a reviewed EAIwork recipe. No imports or side effects.",
@@ -71,7 +105,7 @@ export function reviewedCatalogueMaterial(role:string){
   if(!hasCatalogueRecipe(role))throw new Error("no reviewed recipe for this role");
   const bp=workerBlueprint(role);
   if(!bp)throw new Error("recipe lacks a catalog role");
-  const recipe=recipes[role],suite="catalogue-"+role+"-v1";
+  const recipe=recipeFor(role),suite="catalogue-"+role+"-v1";
   const contract=(()=>{
     return {id:role,version,name:bp.name,specialization:bp.specialization,taskKinds:[...bp.taskKinds],
       inputSchema:recipe.input,outputSchema:recipe.output,tools:[],requestedPermissions:[],
@@ -84,7 +118,7 @@ export async function buildCatalogueWorker(role:string,outDir:string,issuer?:Wor
   if(!hasCatalogueRecipe(role))throw new Error("no reviewed recipe for this role");
   const bp=workerBlueprint(role);
   if(!bp)throw new Error("recipe lacks a catalog role");
-  const recipe=recipes[role], source=compile(recipe);
+  const recipe=recipeFor(role), source=compile(recipe);
   const target=resolve(outDir);
   if(await lstat(target).then(()=>true,(e:any)=>{if(e.code==="ENOENT")return false;throw e;}))
     throw new Error("candidate destination already exists");
@@ -134,14 +168,21 @@ export async function reconcileCatalogueWorkers(previous:string,next:string,issu
     !stored.every(x=>typeof x==="string"&&hasCatalogueRecipe(x))||new Set(stored).size!==stored.length)
     throw new Error("invalid catalogue hold list");
   const holds=new Set<string>(stored);
-  const rows:{role:string;status:"built"|"verified"|"held";reason?:string}[]=[];
+  const rows:{role:string;status:"built"|"verified"|"held"|"queued";reason?:string}[]=[];
+  let newBuilds=0;
+  const queued:string[]=[];
   await mkdir(target,{mode:0o700});
   for(const role of catalogueRecipeIds()){
     if(holds.has(role)){rows.push({role,status:"held",reason:"previous-hold"});continue}
     const from=join(source,role), to=join(target,role);
     const present=await lstat(from).catch(e=>{if(isMissing(e))return null;throw e;});
     if(!present){
+      if(expandable(role)&&newBuilds>=1){
+        rows.push({role,status:"queued",reason:"next-build-round"});
+        queued.push(role);continue;
+      }
       await buildCatalogueWorker(role,to,issuer);
+      if(expandable(role))newBuilds++;
       rows.push({role,status:"built"});
       continue;
     }
@@ -168,5 +209,6 @@ export async function reconcileCatalogueWorkers(previous:string,next:string,issu
     }finally{await rm(candidate,{recursive:true,force:true});}
   }
   await writeFile(join(target,"holds.json"),JSON.stringify([...holds].sort())+"\n",{flag:"wx",mode:0o600});
+  await writeFile(join(target,"queue.json"),JSON.stringify(queued)+"\n",{flag:"wx",mode:0o600});
   return {rows,scope:"reviewed-candidates-only",activations:0};
 }
