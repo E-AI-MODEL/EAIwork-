@@ -96,7 +96,16 @@ jobs:
           export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
           export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
           export EAI_REQUIRE_WORKER_CERTIFICATE=1
-          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json"
+          rc=0
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json" || rc=$?
+          if [[ "$rc" -eq 1 ]]; then
+            echo 'Openbare ronde was onvolledig; probeer eenmalig opnieuw met een leeg proefjournaal.'
+            node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/first-public.json","utf8"));console.log(JSON.stringify({statuses:r.checked.map(x=>x.status),awaitingJobEvidence:r.awaitingJobEvidence.length}));'
+            mv "$RUNNER_TEMP/first-journal" "$RUNNER_TEMP/incomplete-first-journal"
+            node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json"
+          elif [[ "$rc" -ne 0 ]]; then
+            exit "$rc"
+          fi
           node --input-type=module -e '
             import {appendFileSync,readFileSync} from "node:fs";
             import assert from "node:assert/strict";
