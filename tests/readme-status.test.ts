@@ -46,9 +46,11 @@ test("top-level README architecture is generated and lists every catalogue task 
   assert.match(map,/approved for scope/);
   assert.match(map,/target organisation/);
   assert.doesNotMatch(map,/Checkout status/);
-  const anchors=new Set([...map.matchAll(/^    ([A-Z_]+)(?:\[|\{)/gm)].map(x=>x[1]));
-  for(const [,from,to] of map.matchAll(/^  ([A-Z_]+) (?:-->|-\.->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))
-    assert.ok(anchors.has(from)&&anchors.has(to),from+" to "+to);
+  for(const [,diagram] of map.matchAll(/\x60\x60\x60mermaid\n([\s\S]+?)\n\x60\x60\x60/g)){
+    const anchors=new Set([...diagram.matchAll(/\b([A-Z_]+)(?:\[|\{)"/g)].map(x=>x[1]));
+    for(const [,from,to] of diagram.matchAll(/^  ([A-Z_]+) (?:-->|-\.\->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))
+      assert.ok(anchors.has(from)&&anchors.has(to),from+" to "+to);
+  }
 });
 
 test("the model precedes the compact map and worker output does not raise evidence directly",()=>{
