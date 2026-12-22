@@ -218,7 +218,13 @@ export function runMissionUntilBlocked(store:OpsStore,missionId:string,maxBatche
     if(!m)throw new Error("unknown mission");
     const before=missionProgress(m);
     if(before.status==="complete"){stopReason="complete";break}
-    if(before.status==="needs-review"||before.status==="paused"){stopReason="review-required";break}
+    if(before.status==="needs-review"||before.status==="paused"){
+      // Asked to run and refused at once. A pause during a run is recorded by the step itself.
+      if(n===0)store.recordRefusedStart({attempted:"task.started",missionId,
+        reason:before.status==="paused"?"mission paused":"interrupted or failed work needs review",
+        actor:{kind:"system",id:"system:mission-runner"}});
+      stopReason="review-required";break;
+    }
     if(!before.ready){stopReason="blocked";break}
     const batch=runMissionStep(store,missionId,4,repoSearchRoot);
     batches.push(batch);

@@ -33,6 +33,9 @@ test("authorization, manual-run exclusion and bounded automation via HTTP",async
     assert.equal((await call("POST",prefix+"start",{maxStarts:1})).status,422);
     assert.equal((await call("POST","/ops/missions/"+mission.id+"/run",{})).status,422);
     assert.equal((await call("POST","/ops/missions/"+mission.id+"/step",{})).status,422);
+    const refused=(await(await call("GET","/ops/missions/"+mission.id+"/trace")).json() as any).refusedStarts;
+    assert.deepEqual(refused.slice(-2).map((r:any)=>[r.event.attempted,r.event.reason,r.actor.kind]),
+      [["task.started","automatic execution is active","person"],["task.started","automatic execution is active","person"]]);
     assert.ok(demo.scheduler);
     assert.deepEqual(demo.scheduler.tick().stopped,[{missionId:mission.id,reason:"budget-exhausted"}]);
     let state=await(await call("GET","/ops/missions")).json() as any;

@@ -5,7 +5,7 @@ import {appendFileSync,existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync}
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {OpsStore} from "../packages/operations/src/store.ts";
-import {evaluateBuiltin,runMissionStep} from "../packages/operations/src/execution.ts";
+import {evaluateBuiltin,runMissionStep,runMissionUntilBlocked} from "../packages/operations/src/execution.ts";
 import {runParallelPureText} from "../packages/operations/src/parallel.ts";
 import {MAX_REFUSALS,RefusalLog,type RefusedStart} from "../packages/operations/src/refusals.ts";
 import type {OpsActor,OpsEvent,WorkerContract} from "../packages/operations/src/registry.ts";
@@ -61,6 +61,16 @@ test("the runners record what they refuse before the journal is asked",async()=>
     assert.deepEqual(ctx.store.refusedStarts("mission-refused").map(r=>[r.event.attempted,r.event.taskId,r.event.reason]),
       [["task.started",null,"mission paused"],["task.lease.claim",null,"mission paused"]]);
     assert.deepEqual(ctx.store.refusedStarts("mission-other"),[]);
+  }finally{ctx.cleanup()}
+});
+test("a full run that is refused at once is recorded, with the same answer as before",()=>{
+  const ctx=setup();
+  try{
+    ctx.append({type:"mission.pause",missionId:"mission-refused"});
+    const answer=runMissionUntilBlocked(ctx.store,"mission-refused");
+    assert.equal(answer.stopReason,"review-required");
+    assert.deepEqual(answer.batches,[]);
+    assert.deepEqual(ctx.store.refusedStarts().map(r=>[r.event.attempted,r.event.reason]),[["task.started","mission paused"]]);
   }finally{ctx.cleanup()}
 });
 test("accepted starts and other refused events leave no line",()=>{

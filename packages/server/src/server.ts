@@ -1563,8 +1563,11 @@ export function makeServer(cfg: Config) {
           const raw=await readBody(req,maxBodyBytes);
           if(raw.trim()&&raw.trim()!=="{}")throw new HttpError(422,"step does not accept an execution payload");
           try{
-            if(operations.snapshot().missions[missionStep[1]]?.automation?.enabled)
+            if(operations.snapshot().missions[missionStep[1]]?.automation?.enabled){
+              operations.recordRefusedStart({attempted:"task.started",missionId:missionStep[1],
+                reason:"automatic execution is active",actor});
               throw new Error("stop automatic execution before manual steps");
+            }
             return json(res,200,runMissionStep(operations,missionStep[1],4,cfg.repoSearchRoot));
           }
           catch(e){throw new HttpError(422,(e as Error).message)}
@@ -1610,8 +1613,11 @@ export function makeServer(cfg: Config) {
           const missionId=missionAction[1],action=missionAction[2];
           try{
             if(action==="run"){
-              if(operations.snapshot().missions[missionId]?.automation?.enabled)
+              if(operations.snapshot().missions[missionId]?.automation?.enabled){
+                operations.recordRefusedStart({attempted:"task.started",missionId,
+                  reason:"automatic execution is active",actor});
                 throw new Error("stop automatic execution before manual runs");
+              }
               return json(res,200,runMissionUntilBlocked(operations,missionId,32,cfg.repoSearchRoot));
             }
             const event={type:action==="pause"?"mission.pause" as const:"mission.resume" as const,missionId};
