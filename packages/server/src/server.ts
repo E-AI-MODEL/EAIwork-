@@ -1176,7 +1176,8 @@ export function makeServer(cfg: Config) {
         const missionTrace=/^\/ops\/missions\/([a-z][a-z0-9-]{2,63})\/trace$/.exec(url.pathname);
         if(req.method==="GET"&&missionTrace){
           try{
-            return json(res,200,buildMissionTrace(operations.snapshot(),missionTrace[1]));
+            return json(res,200,{...buildMissionTrace(operations.snapshot(),missionTrace[1]),
+              refusedStarts:operations.refusedStarts(missionTrace[1])});
           }catch(e){
             if(String(e).includes("unknown mission"))throw new HttpError(404,"unknown mission");
             throw new HttpError(503,"execution trace unavailable");

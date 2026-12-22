@@ -125,7 +125,11 @@ export function runMissionStep(store:OpsStore,missionId:string,maximum=4,repoSea
   const mission=state.missions[missionId];
   if(!mission)fail("unknown mission");
   if(mission.plan.executionPreference==="cloud")fail("cloud-designated mission cannot run on the local executor");
-  if(mission.paused)fail("mission paused");
+  const runner={kind:"system",id:"system:mission-runner"} as const;
+  if(mission.paused){
+    store.recordRefusedStart({attempted:"task.started",missionId,reason:"mission paused",actor:runner});
+    fail("mission paused");
+  }
   const ready=mission.plan.tasks.filter(spec=>
     mission.tasks[spec.id].status==="queued" &&
     spec.dependsOn.every(dep=>mission.tasks[dep].status==="done") &&
@@ -142,7 +146,10 @@ export function runMissionStep(store:OpsStore,missionId:string,maximum=4,repoSea
   for(const spec of selected){
     const current=store.snapshot();
     const now=current.missions[missionId];
-    if(now.paused){result.blocked.push({taskId:spec.id,reason:"mission-paused"});break}
+    if(now.paused){
+      store.recordRefusedStart({attempted:"task.started",missionId,taskId:spec.id,reason:"mission paused",actor:runner});
+      result.blocked.push({taskId:spec.id,reason:"mission-paused"});break;
+    }
     let payload:{text:string};
     try{payload=inputFor(now,spec.id)}catch{
       result.blocked.push({taskId:spec.id,reason:"dependency-output-unavailable"});continue;
