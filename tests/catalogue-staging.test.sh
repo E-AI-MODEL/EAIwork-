@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export GITHUB_STEP_SUMMARY="$tmp/summary" RUN_ID=123
+export GITHUB_STEP_SUMMARY="$tmp/summary" STAGING_RECEIPT="$tmp/receipt.json" RUN_ID=123
 export MOCK="$tmp" PATH="$tmp/bin:$PATH"
 mkdir "$tmp/bin"
 cat > "$tmp/bin/gh" <<'MOCKGH'
@@ -31,12 +31,18 @@ chmod +x "$tmp/bin/gh"
 git init -q --bare "$tmp/origin"
 mkdir "$tmp/repo"
 cd "$tmp/repo"
-cp -a "$root/packages" "$root/scripts" "$root/evidence" .
-cp "$root/package.json" .
+cp -a "$root/packages" "$root/scripts" "$root/evidence" "$root/.github" "$root/tests" .
+cp "$root/package.json" "$root/README.md" .
+# Exercise the generated README path even on a baseline with a stale section.
+printf "\n<!-- staging fixture -->\n" >> README.md
+python3 - <<'PYFIX'
+from pathlib import Path
+p=Path("README.md"); t=p.read_text(); marker="<!-- eaiwork:generated-status:start -->"; assert marker in t; p.write_text(t.replace(marker, marker+"\nFixture stale status",1))
+PYFIX
 git init -q -b main
 git config user.name fixture
 git config user.email fixture@example.invalid
-git add evidence/catalogue-role-factory
+git add evidence/catalogue-role-factory README.md
 git commit -qm baseline
 git remote add origin "$tmp/origin"
 git push -q origin main
@@ -57,18 +63,24 @@ run
 reset
 run
 [[ "$(wc -l < "$MOCK/pr-created")" == 1 ]]
+jq -e ' .status=="staged" and .sourceRunId=="123" and (.candidateCommit|length)==40 and (.candidateTree|length)==40 and (.candidateRoles|length)>0' "$STAGING_RECEIPT" >/dev/null
 [[ "$(git ls-remote origin 'refs/heads/candidate-factory/*' | wc -l)" == 1 ]]
 [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$(cat "$MOCK/sha")" ]]
+head=$(git ls-remote origin "refs/heads/candidate-factory/*" | cut -f1)
+git fetch -q origin "$head"
+git diff --name-status "$(cat "$MOCK/sha")" "$head" | grep -Fx $'M\tREADME.md'
 # A stale run does not stage.
 git -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -qm stale-fixture
 run
 grep -q 'Staging deferred' "$GITHUB_STEP_SUMMARY"
+jq -e '.status=="deferred" and .candidateCommit==null' "$STAGING_RECEIPT" >/dev/null
 reset
 # No work: exact baseline shelf.
 rm -rf "$MOCK/shelf"
 cp -a evidence/catalogue-role-factory "$MOCK/shelf"
 run
 grep -q 'No untracked verified candidate' "$GITHUB_STEP_SUMMARY"
+jq -e '.status=="no-work" and .candidateCommit==null' "$STAGING_RECEIPT" >/dev/null
 # Untrusted modified source is rejected by real trusted stage review.
 echo 'void 0;' >> "$MOCK/shelf/resource-planner/worker.ts"
 if run; then echo 'modified worker accepted'; exit 1; fi
