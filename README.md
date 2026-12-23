@@ -26,10 +26,11 @@ This overview describes what is in this checkout. It is not a live deployment or
 | Twice-daily GitHub pilot | Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | Catalogue candidate recovery | Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint. | [Code](packages/operations/src/catalogue-builder.ts) · [Tests](tests/catalogue-builder.test.ts) |
 | Candidate factory and supervisors | Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
+| Catalogue role factory | Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains. | [Code](.github/workflows/catalogue-role-factory.yml) · [Tests](tests/catalogue-role-factory.test.ts) |
 | New-role proposal pair | The local model drafts a build proposal and a blind test brief for a missing role; new proposals are not executed. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 5 roles have reviewed candidate recipes. Neither number counts active workers.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 8 roles have reviewed candidate recipes. Neither number counts active workers.
 
 **Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
 A full live scan across private and public repositories is not established by this overview.
@@ -291,7 +292,7 @@ The architecture section and role list are checked by `npm run readme:check`. Re
 
 ## GitHub worker factory
 
-The [candidate factory](.github/workflows/candidate-factory.yml) checks hourly at minute 37 for a new approved cohort. It builds and tests candidate code and hands certificates to an independent job. The resulting `verified-worker-shelf` artifact groups packages by phase, task and version. The factory uses no production keys and does not activate workers. See [the build and review flow](docs/candidate-factory.md).
+The [legacy candidate factory](.github/workflows/candidate-factory.yml) has two fixed cohorts and reports explicitly when neither produces new code. The [catalogue role factory](.github/workflows/catalogue-role-factory.yml) instead checks for missing reviewed recipes, builds one distinct role per round, verifies it in a separate job, and restores the previous shelf without replacing earlier certificates. A round without a missing recipe reports `no-new-implementation`, not a new build. [Resource planner source, contract and fixture certificate](evidence/catalogue-role-factory/resource-planner/) are retained in the repository; the risk planner and consistency checker are the next reviewed recipes. The remaining roles without approved executable recipes are listed as waiting, not built. GitHub artifacts still have retention limits; the shelf is not a permanent archive until its exact bytes are preserved separately. No production keys or worker activation. See [the build and review flow](docs/candidate-factory.md).
 
 ## Run it locally
 

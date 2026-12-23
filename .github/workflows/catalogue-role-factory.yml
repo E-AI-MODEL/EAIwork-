@@ -1,0 +1,75 @@
+name: EAIwork catalogue role factory
+on:
+  pull_request:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: catalogue-role-factory-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Locate previous independently reviewed shelf
+        if: github.event_name == 'schedule'
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/catalogue-shelf-lookup.ts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: steps.previous.outputs.run_id != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run_id }}
+          name: verified-catalogue-role-shelf
+          path: .role-prior
+      - name: Build one missing reviewed role (or explicitly no new implementation)
+        run: |
+          set -euo pipefail
+          if [[ ! -d .role-prior ]]; then cp -a evidence/catalogue-role-factory .role-prior; fi
+          node scripts/catalogue-role-factory.ts build .role-prior .role-next >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: role-candidate-and-prior
+          path: |
+            .role-prior/
+            .role-next/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+  review:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: role-candidate-and-prior
+          path: .role-review
+      - name: Verify original evidence, exact code and separate fixtures
+        run: node scripts/catalogue-role-factory.ts review .role-review/.role-prior .role-review/.role-next | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-catalogue-role-shelf
+          path: .role-review/.role-next/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90

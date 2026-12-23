@@ -1,17 +1,15 @@
 /** Turn a missing catalogue role into a bounded, inert build assignment. */
-import {workerCatalog} from "./catalog.ts";
-import {hasCatalogueRecipe} from "./catalogue-builder.ts";
-import {catalogLink} from "./catalog-links.ts";
+import {catalogueBuildQueue} from "./catalogue-build-queue.ts";
 import {ollamaChat} from "../../gateway/src/ollama-chat.ts";
 
 export function nextCatalogueAssignment(round:number){
   if(!Number.isSafeInteger(round)||round<1)throw new Error("invalid build round");
-  const pending=workerCatalog().filter(x=>!hasCatalogueRecipe(x.id)&&catalogLink(x.id)?.mode!=="registry-adapter");
+  const pending=catalogueBuildQueue().filter(x=>x.state==="held");
   const role=pending[(round-1)%pending.length];
   if(!role)throw new Error("no unresolved catalogue role");
   return {
-    round,role:role.id,task:role.taskKinds[0],group:role.group,specialization:role.specialization,
-    capabilityGaps:[...role.requiredCapabilities],outstanding:pending.length,
+    round,role:role.role,task:role.task,group:role.group,specialization:role.specialization,
+    capabilityGaps:[...role.capabilityGaps],outstanding:pending.length,
     authorization:"proposal-only",
   } as const;
 }

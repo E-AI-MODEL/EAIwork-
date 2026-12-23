@@ -28,6 +28,7 @@ const features=[
     scope:"Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run."},
   {"name":"Catalogue candidate recovery","file":"packages/operations/src/catalogue-builder.ts","test":"tests/catalogue-builder.test.ts","scope":"Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint."},
   {"name":"Candidate factory and supervisors","file":".github/workflows/candidate-factory.yml","test":"tests/candidate-cohort.test.ts","scope":"Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort."},
+  {"name":"Catalogue role factory","file":".github/workflows/catalogue-role-factory.yml","test":"tests/catalogue-role-factory.test.ts","scope":"Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains."},
   {"name":"New-role proposal pair","file":"packages/operations/src/catalogue-proposals.ts","test":"tests/catalogue-proposals.test.ts","scope":"The local model drafts a build proposal and a blind test brief for a missing role; new proposals are not executed."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
