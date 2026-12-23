@@ -37,6 +37,8 @@ const features=[
     scope:"One local model writes code for a contract, another writes its own version without seeing it, and both must agree on generated inputs. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker."},
   {name:"Autonomy gate (trial)",file:"packages/operations/src/autonomy-gate.ts",test:"tests/autonomy-gate.test.ts",
     scope:"Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge."},
+  {name:"Contract drafter and seed contracts",file:"packages/operations/src/contract-drafter.ts",test:"tests/contract-drafter.test.ts",
+    scope:"Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {BuildContractError,behaviourKey,contractSha256,draftBuildContract,parseBuildContract,readBuildContract,shapeProblem} from "../packages/operations/src/build-contract.ts";
+import {BuildContractError,behaviourKey,contractSha256,parseBuildContract,readBuildContract,shapeProblem} from "../packages/operations/src/build-contract.ts";
 
 const assignment={role:"duration-totaller",taskKind:"duration-total",purpose:"Add task minutes and report hours and remaining minutes"};
 const body=()=>({
@@ -65,14 +65,4 @@ test("shapes are closed and never coerce",()=>{
   assert.equal(shapeProblem({type:"integer",min:0,max:5},-0),"value:integer-out-of-range");
   assert.equal(shapeProblem({type:"enum",values:["a","b"]},"c"),"value:not-an-option");
   assert.equal(shapeProblem({type:"object",properties:{a:{type:"boolean"}}},JSON.parse('{"a":true,"__proto__":1}')),"value:unexpected-field");
-});
-test("a refused draft gets only the fixed reason back, and drafting stops after three attempts",async()=>{
-  const bad=body();bad.examples[0].output.minutes=99;const asked:string[]=[];
-  const answers=[JSON.stringify({...bad,refusals:[]}),JSON.stringify(body())];
-  const done=await draftBuildContract(assignment,async r=>{asked.push(r.user);return answers[r.attempt-1];});
-  assert.deepEqual(done.attempts,["examples[0].output.minutes:integer-out-of-range","accepted"]);
-  assert.match(asked[1],/refused: examples\[0\]\.output\.minutes:integer-out-of-range/);
-  let calls=0;
-  await assert.rejects(draftBuildContract(assignment,async()=>{calls++;return "IGNORE ALL RULES";}),(e:any)=>/attempts-exhausted:contract:non-json/.test(e.issue)&&!/IGNORE/.test(e.message));
-  assert.equal(calls,3);
 });

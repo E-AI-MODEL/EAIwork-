@@ -38,16 +38,20 @@ const refused:Item[]=JSON.parse(readFileSync(new URL("../conformance/gate/refuse
 
 test("a correct candidate is admitted by evidence alone and is not merged here",async()=>{
   const v=await judge();
-  assert.equal(v.decision,"admit",JSON.stringify(v));assert.equal(v.proven,true);assert.equal(v.merged,false);
+  assert.equal(v.decision,"admit",JSON.stringify(v));assert.equal(v.checksPassed,true);assert.equal(v.merged,false);
   assert.deepEqual(v.checks.map(c=>c.id),["paths","contract","source","cases","record","answers","faults"]);
 });
 test("only the exact switch value admits, and quality stays visible while it is off",async()=>{
-  for(const enabled of [undefined,"","TRUE","1","yes"]){const v=await judge({},{enabled,admittedToday:0});assert.equal(v.decision,"refuse");assert.equal(v.reason,"policy:switched-off");assert.equal(v.proven,true);}
+  for(const enabled of [undefined,"","TRUE","1","yes"]){const v=await judge({},{enabled,admittedToday:0});assert.equal(v.decision,"refuse");assert.equal(v.reason,"policy:switched-off");assert.equal(v.checksPassed,true);}
   for(const admittedToday of [3,4,-1,NaN])assert.equal((await judge({},{enabled:"true",admittedToday})).reason,"policy:daily-maximum");
+});
+test("a passed gate claims no evidence status and no rights",async()=>{
+  const v=await judge();assert.ok(!JSON.stringify(v).includes("proven"));assert.ok(!("permissions" in v));
+  const security=readFileSync(new URL("../SECURITY.md",import.meta.url),"utf8");assert.match(security,/## Autonomously built workers/);
 });
 test("a missing sandbox never becomes approval or blame",async()=>{
   const none:RunCandidate=async()=>({status:"unavailable",reason:"x"});
-  for(const [a,b] of [[none,none],[inProcess,none]]){const v=await judgeCandidate(build(),on,a,b);assert.equal(v.decision,"unavailable");assert.equal(v.proven,false);}
+  for(const [a,b] of [[none,none],[inProcess,none]]){const v=await judgeCandidate(build(),on,a,b);assert.equal(v.decision,"unavailable");assert.equal(v.checksPassed,false);}
 });
 test("the refused set only grows",()=>{
   assert.ok(refused.length>=40);assert.equal(new Set(refused.map(r=>r.name)).size,refused.length);
@@ -58,6 +62,8 @@ test("deliberate faults change code, not text, and are the same every time",()=>
   assert.ok(mutants(s).every(m=>m.includes('"1 + 1"')&&m.includes("// a + b")&&m.includes("/a+b/")));
   assert.ok(mutants(s).some(m=>m.includes("4 - 2")));assert.deepEqual(mutants(s),mutants(s));
   assert.equal(mutants("const x = 1 + 1;\n".repeat(40)).length,24);
+  const listCode="const a = [...new Set(b)].filter((x) => !c.has(x)).sort();";
+  for(const part of [".map((x)","(x) => c.has(x)",".slice()","Array.from(b)"])assert.ok(mutants(listCode).some(m=>m.includes(part)),part);
 });
 
 const docker={skip:process.env.EAI_DOCKER_SMOKE!=="1"&&"requires local Docker; run with EAI_DOCKER_SMOKE=1"};
@@ -67,6 +73,6 @@ test("real container: a correct candidate is admitted",docker,async()=>{
 for(const item of refused)test("real container, refused: "+item.name,docker,async()=>{
   const known=item.knownSame?[{role:"earlier",behaviour:behaviourKey(contract)}]:[];
   const v=await judgeCandidate(build(item),{...on,known},containerRunner(8000));
-  assert.equal(v.decision,"refuse",JSON.stringify(v));assert.equal(v.proven,false);
+  assert.equal(v.decision,"refuse",JSON.stringify(v));assert.equal(v.checksPassed,false);
   assert.ok(v.reason.startsWith(item.expect),v.reason+" instead of "+item.expect);
 });
