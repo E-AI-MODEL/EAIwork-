@@ -31,6 +31,8 @@ const features=[
   {"name":"Candidate factory and supervisors","file":".github/workflows/candidate-factory.yml","test":"tests/candidate-cohort.test.ts","scope":"Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort."},
   {"name":"Catalogue role factory","file":".github/workflows/catalogue-role-factory.yml","test":"tests/catalogue-role-factory.test.ts","scope":"Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains."},
   {"name":"New-role proposal pair","file":"packages/operations/src/catalogue-proposals.ts","test":"tests/catalogue-proposals.test.ts","scope":"The local model drafts an existing gap assignment and separate novel-role proposal. Both remain inert until reviewed code and independent fixtures are approved."},
+  {name:"Strict build contract",file:"packages/operations/src/build-contract.ts",test:"tests/build-contract.test.ts",
+    scope:"Turns a role proposal into closed input and output shapes, examples and refusals. Incomplete, contradictory or duplicate contracts are refused. A contract grants no status or permission."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;
