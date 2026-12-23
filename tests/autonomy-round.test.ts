@@ -118,7 +118,7 @@ test("Git rehearsal: store, promote once a day, undo a bad promotion and wait fo
   assert.match(sh("promote",d.data),/Promoted to main/);
   const changed=git(origin,"diff-tree","--no-commit-id","--name-only","-r","main").split("\n");
   assert.ok(changed.includes("generated/workers/schema-check/worker.js"));assert.ok(changed.every(p=>p.startsWith("generated/")||p==="README.md"));
-  assert.match(readFileSync(join(repo,"README.md"),"utf8"),/Built autonomously:\*\* \[schema-check\]/);
+  assert.match(readFileSync(join(repo,"README.md"),"utf8"),/Autonomously built packages stored in this checkout:\*\* \[schema-check\]/);
   assert.match(sh("promote",d.data),/Already promoted today/);assert.match(sh("guard","-"),/healthy/);
   assert.match(sh("guard","-",{AUTONOMY_CHECK:"false"}),/was undone/);
   assert.ok(!git(origin,"ls-tree","-r","--name-only","main").includes("generated/workers"));
