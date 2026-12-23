@@ -78,9 +78,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/catalogue-proposal"
-          node --input-type=module -e 'import {proposeCatalogueSpecification} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeCatalogueSpecification(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-proposal/proposal.json"
-          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-proposal/proposal.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Nieuwe catalogusopdracht\nRol: "+r.assignment.role+"\n\nBuilder- en testvoorstel opgeslagen. Niets uitgevoerd of vrijgegeven.\n");'
+          node scripts/catalogue-proposal.ts assignment "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-proposal/proposal.json"
       - name: Bewaar uitsluitend het voorstel voor de volgende beoordeling
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -96,9 +94,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/catalogue-new-role-seed"
-          node --input-type=module -e 'import {proposeNovelCatalogueSeed} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeNovelCatalogueSeed(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
-          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-seed/seed.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Novel role seed\nRole: "+r.role.roleId+"\nInert seed only; detail and review required.\n");'
+          node scripts/catalogue-proposal.ts seed "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
       - name: Preserve the valid seed even if detail generation later fails
         if: always() && steps.novel-seed.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -108,14 +104,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Elaborate the seed into an inert role proposal
-        if: always() && steps.novel-seed.outcome == 'success'
+        if: always() && steps.novel-seed.outputs.valid == 'true'
         id: novel-role
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/catalogue-new-role-proposal"
-          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {expandNovelCatalogueSeed} from "./packages/operations/src/catalogue-proposals.ts";const seed=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-seed/seed.json","utf8"));console.log(JSON.stringify(await expandNovelCatalogueSeed(Number(process.env.GITHUB_RUN_NUMBER),seed.role),null,2));' > "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json"
-          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-proposal/proposal.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Novel role proposal\nRole: "+r.role.roleId+"\nReview required; no new code, permissions or activation.\n");'
+          node scripts/catalogue-proposal.ts detail "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
       - name: Preserve the inert novel-role proposal separately
         if: always() && steps.novel-role.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

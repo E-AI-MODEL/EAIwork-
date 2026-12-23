@@ -144,6 +144,15 @@ export async function requestWithRepair<T>(request:(attempt:number,issue?:string
     }
   }
 }
+/** Separate "the model gave no usable proposal" from "the run is broken". Only the first is an outcome. */
+export async function proposalOutcome<T>(work:()=>Promise<T>):Promise<{valid:true;value:T}|{valid:false;issue:string}>{
+  try{return {valid:true,value:await work()};}
+  catch(e){
+    if(e instanceof CatalogueProposalError)return {valid:false,issue:e.issue};
+    if(e instanceof OllamaOutputError)return {valid:false,issue:e.code};
+    throw e;
+  }
+}
 const model="qwen2.5-coder:3b";
 async function verifyModel(){
   const tagResponse=await fetch("http://127.0.0.1:11434/api/tags",{redirect:"error",signal:AbortSignal.timeout(5000)});
@@ -153,8 +162,9 @@ async function verifyModel(){
 }
 const textRules=(max:number)=>"Use single-line plain text, 3 to "+max+" characters per descriptive field. Prefer short phrases. No braces, angle brackets, backticks, backslashes, URLs, code or commands. Describe input and output in words, not JSON.";
 function request<T>(operation:"plan"|"revision",description:string,format:object,system:string,parse:(s:string)=>T,tokens:number,ctx:number,max=180,timeout=120_000){
+ // Repeating a refused answer at temperature 0 mostly repeats the mistake.
  return requestWithRepair((attempt,issue)=>ollamaChat({host:"http://127.0.0.1:11434",model,signal:AbortSignal.timeout(timeout),maxResponseBytes:16384,operation,attempt},
- {model,stream:false,format,options:{temperature:0,num_predict:tokens,num_ctx:ctx},messages:[{role:"system",content:system+" "+textRules(max)+(issue?" Previous response rejected: "+issue+". Return one corrected complete object.":"")},{role:"user",content:description}]},parse));
+ {model,stream:false,format,options:{temperature:attempt===1?0:0.4,seed:attempt,num_predict:tokens,num_ctx:ctx},messages:[{role:"system",content:system+" "+textRules(max)+(issue?" Previous response rejected: "+issue+". Return one corrected complete object.":"")},{role:"user",content:description}]},parse));
 }
 /** Fixed local endpoint/model. Public catalogue fields only, no repo data or arbitrary URL. */
 export async function proposeCatalogueSpecification(round:number){
