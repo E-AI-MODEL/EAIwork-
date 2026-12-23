@@ -1,0 +1,138 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "phase-integrator",
+  "taskKind": "phase-integrate",
+  "purpose": "Add up done and total over all phases. open lists, in input order, the names of phases where done is lower than total",
+  "input": {
+    "type": "object",
+    "properties": {
+      "phases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "integer",
+              "min": 0,
+              "max": 100
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "total": {
+              "type": "integer",
+              "min": 0,
+              "max": 100
+            }
+          }
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "done": {
+        "type": "integer",
+        "min": 0,
+        "max": 10000
+      },
+      "open": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "total": {
+        "type": "integer",
+        "min": 0,
+        "max": 10000
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "phases": [
+          {
+            "name": "b",
+            "done": 1,
+            "total": 3
+          },
+          {
+            "name": "a",
+            "done": 2,
+            "total": 2
+          }
+        ]
+      },
+      "output": {
+        "done": 3,
+        "total": 5,
+        "open": [
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "phases": []
+      },
+      "output": {
+        "done": 0,
+        "total": 0,
+        "open": []
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "phases": [
+          {
+            "name": "a",
+            "done": 4,
+            "total": 3
+          }
+        ]
+      },
+      "output": {
+        "done": 4,
+        "total": 3,
+        "open": []
+      }
+    },
+    {
+      "name": "example 4",
+      "input": {
+        "phases": [
+          {
+            "name": "c",
+            "done": 0,
+            "total": 1
+          },
+          {
+            "name": "a",
+            "done": 0,
+            "total": 2
+          }
+        ]
+      },
+      "output": {
+        "done": 0,
+        "total": 3,
+        "open": [
+          "c",
+          "a"
+        ]
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}

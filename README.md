@@ -42,6 +42,7 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Autonomy gate (trial) | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
 | Contract drafter and seed contracts | Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation. | [Code](packages/operations/src/contract-drafter.ts) · [Tests](tests/contract-drafter.test.ts) |
 | Autonomous loop | Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
+| Factory work by factory workers | Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt. | [Code](packages/operations/src/factory-round.ts) · [Tests](tests/factory-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
@@ -126,34 +127,58 @@ The core package has no network access. The server owns actor identity, event id
 <!-- eaiwork:generated-architecture:start -->
 ## Architecture and worker map
 
-The first diagram is the implemented catalogue factory path; the organisation below is the target architecture. A successful scheduled run is still required to establish actual operation.
+### Organisation in operation
+
+Built from the ledger, packages and receipts in this checkout. A number is the count of accepted runs of the stored version.
 
 ```mermaid
-flowchart LR
-  TICK["Hour :23 UTC"] --> SHELF["Verify earlier shelf"]
-  SHELF --> PLAN_LOOP["Existing roles: plan and select"]
-  PLAN_LOOP --> BUILD_LOOP["Build one reviewed missing role"]
-  BUILD_LOOP --> REVIEW_LOOP["Separate exact-code review"]
-  REVIEW_LOOP --> ARCHIVE["Candidate branch and draft PR"]
-  REVIEW_LOOP --> NEXT_LOOP["Verified shelf for next round"]
-  NEXT_LOOP --> SHELF
-  ARCHIVE --> GATE["Separate main and release approval"]
+flowchart TB
+  classDef none stroke-dasharray: 4 4
+  subgraph MACRO["Macro · trusted code, no worker"]
+    ROUND["Factory round: reads state, checks every answer, acts on it"]
+    GATE["Gate and ledger: admit, switch off, promote"]
+  end
+  subgraph PLAN["Micro · plan the round"]
+    SCOPE["Separate local work from decisions<br/>no receipt here yet"]:::none
+    PROGRESS["Integrate progress of earlier builds<br/>no receipt here yet"]:::none
+    CHOOSE["Choose builds within budget<br/>no receipt here yet"]:::none
+  end
+  BUILD["Builder: two local models, isolated tests"]
+  subgraph CHECK["Micro · check the round"]
+    FORM["Check build records<br/>no receipt here yet"]:::none
+    SOURCES["Compare sources<br/>no receipt here yet"]:::none
+    DELIVERY["Compare planned and delivered<br/>no receipt here yet"]:::none
+    BACKLOG["Integrate the backlog<br/>no receipt here yet"]:::none
+    TRACE["Report provenance<br/>no receipt here yet"]:::none
+  end
+  ROUND --> SCOPE & PROGRESS
+  SCOPE & PROGRESS --> CHOOSE --> BUILD --> FORM --> SOURCES --> DELIVERY --> BACKLOG --> TRACE
+  DELIVERY -->|eligible builds| GATE
+  BACKLOG -->|next round| ROUND
+  GATE -->|admitted workers| ROUND
 ```
 
-**Stored current factory roles:** [consistency-checker](evidence/catalogue-role-factory/consistency-checker/), [resource-planner](evidence/catalogue-role-factory/resource-planner/), [risk-planner](evidence/catalogue-role-factory/risk-planner/).
+| Worker | Made by | Version | Status | Accepted runs | Refused | Last run |
+| --- | --- | --- | --- | --- | --- | --- |
+| [phase-integrator](generated/workers/phase-integrator/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [result-integrator](generated/workers/result-integrator/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [schema-check](generated/workers/schema-check/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [consistency-checker](evidence/catalogue-role-factory/consistency-checker/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [delivery-check](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [dependency-mapper](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [resource-planner](evidence/catalogue-role-factory/resource-planner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [risk-planner](evidence/catalogue-role-factory/risk-planner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [source-deduplicator](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [source-versioner](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [statistics-analyzer](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 
-This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.
+**Recorded factory rounds:** none on this branch yet.
 
-```mermaid
-flowchart LR
-  REQUEST["Request and limits"] --> PLAN["Mission and phases"]
-  PLAN --> RUN["Assigned worker and receipt"]
-  RUN --> LOG["Operations journal"]
-  INDEPENDENT["Independent source or registered check"] --> EVIDENCE["Derived evidence status"]
-  GAP["Capability gap"] --> BUILDER["Builder: code, contract and certificate"]
-  BUILDER --> CHECKER["Separate checker and release gate"]
-  CHECKER -->|admitted version| RUN
-```
+The 3 earlier trial supervisors (candidate-delivery-guard, candidate-mission-planner, candidate-phase-dispatcher) are the same code under different names (1 implementation). The factory loop does not use them.
+
+### Intended organisation
+
+The design the project works toward. A box here is not a claim that it runs.
 
 <details>
 <summary>Complete target organogram and worker lifecycle</summary>
@@ -260,66 +285,66 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 <details>
 <summary>All catalogue roles, grouped by phase, with checkout status</summary>
 
-Stored does not mean active. A reviewed recipe without a stored package is not counted as code. Earlier trial supervisors: [mission planner](evidence/legacy-catalogue-shelf/control/candidate-mission-planner/), [phase dispatcher](evidence/legacy-catalogue-shelf/control/candidate-phase-dispatcher/), [delivery guard](evidence/legacy-catalogue-shelf/control/candidate-delivery-guard/).
+"Used" needs an accepted receipt for exactly the stored version. "Component" is code in this repository that the factory loop does not call.
 
-| Phase | Catalogue role | Task type | Checkout status |
+| Phase | Catalogue role | Task type | Status here |
 | --- | --- | --- | --- |
-| plannen | Hoofdplanner | `mission-plan` | [Linked component](packages/operations/src/planner.ts) |
-| plannen | Faseplanner | `phase-plan` | Reviewed recipe · package pending |
-| plannen | Taakontleder | `task-decompose` | Reviewed recipe · package pending |
-| plannen | Afhankelijkheidsplanner | `dependency-map` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/) |
-| plannen | Capaciteitsplanner | `capacity-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/resource-planner/) |
-| plannen | Risicoplanner | `risk-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/risk-planner/) |
-| plannen | Herplanner | `mission-replan` | [Linked component](packages/operations/src/replan.ts) |
-| plannen | Doelbeoordelaar | `goal-review` | Design · recipe needed |
-| plannen | Fase-integrator | `phase-integrate` | Design · recipe needed |
-| zoeken | WebSearch | `web-search` | Design · recipe needed |
-| zoeken | Onderzoekszoeker | `research-search` | Design · recipe needed |
-| zoeken | Kennisbankzoeker | `knowledge-search` | Design · recipe needed |
-| zoeken | RepoSearch | `repo-search` | [Linked component](packages/operations/src/reposearch.ts) |
-| zoeken | Documentatiezoeker | `docs-search` | Design · recipe needed |
-| zoeken | Wetgevingszoeker | `legal-search` | Design · recipe needed |
-| zoeken | Bronversiebeheer | `source-version` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-versioner/) |
-| zoeken | Bronontdubbelaar | `source-dedupe` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/) |
-| zoeken | Bronselectie | `source-rank` | Design · recipe needed |
-| analyseren | Documentextractie | `document-extract` | Design · recipe needed |
-| analyseren | Beweringenextractie | `claim-extract` | Design · recipe needed |
-| analyseren | Bronkoppeling | `evidence-map` | Design · recipe needed |
-| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` | Design · recipe needed |
-| analyseren | Onderzoeksmethode | `method-review` | Design · recipe needed |
-| analyseren | Statistische analyse | `stats-analyze` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/) |
-| analyseren | Juridische analyse | `legal-analyze` | Design · recipe needed |
-| analyseren | Datakwaliteit | `data-quality` | Design · recipe needed |
-| analyseren | Eisenanalyse | `requirements-analyze` | Design · recipe needed |
-| analyseren | Architectuuranalyse | `architecture-analyze` | Design · recipe needed |
-| uitvoeren | API-integratie | `api-integrate` | Design · recipe needed |
-| uitvoeren | Webcontent | `content-write` | Design · recipe needed |
-| uitvoeren | TypeScript | `typescript-code` | [Linked component](packages/operations/src/code-worker.ts) |
-| uitvoeren | Python | `python-code` | Design · recipe needed |
-| uitvoeren | SQL | `sql-code` | Design · recipe needed |
-| uitvoeren | HTML/CSS | `html-css` | Design · recipe needed |
-| uitvoeren | Documenten | `document-produce` | Design · recipe needed |
-| uitvoeren | Spreadsheet | `spreadsheet-process` | Design · recipe needed |
-| uitvoeren | Testschrijver | `test-author` | Design · recipe needed |
-| uitvoeren | Codeherstel | `code-refactor` | Design · recipe needed |
-| uitvoeren | Hergebruik | `repo-reuse` | Design · recipe needed |
-| uitvoeren | Worker Builder | `worker-assemble` | [Linked component](packages/operations/src/source-worker-builder.ts) |
-| uitvoeren | Repair Worker | `worker-repair` | Design · recipe needed |
-| uitvoeren | Resultaatopmaak | `artifact-format` | Design · recipe needed |
-| controleren | Citaatcontrole | `citation-check` | Design · recipe needed |
-| controleren | Inhoudelijke broncontrole | `semantic-check` | Design · recipe needed |
-| controleren | Schemavalidatie | `schema-check` | Design · recipe needed |
-| controleren | Unit-testuitvoering | `unit-test` | [Linked component](packages/operations/src/docker-project-suite.ts) |
-| controleren | Beveiligingscontrole | `security-review` | Design · recipe needed |
-| controleren | Licentiecontrole | `license-review` | Design · recipe needed |
-| controleren | Toegankelijkheid | `accessibility-check` | Design · recipe needed |
-| controleren | Regressiecontrole | `regression-check` | Design · recipe needed |
-| controleren | Kwaliteitsmeting | `quality-measure` | [Linked component](packages/operations/src/registry.ts) |
-| samenvoegen | Resultatenintegratie | `result-integrate` | Design · recipe needed |
-| samenvoegen | Samenhangscontrole | `consistency-check` | [Stored fixture candidate](evidence/catalogue-role-factory/consistency-checker/) |
-| samenvoegen | Bronverantwoording | `provenance-report` | Reviewed recipe · package pending |
-| samenvoegen | Oplevercontrole | `delivery-check` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/delivery-check/) |
-| samenvoegen | Overdrachtsnotitie | `handoff-write` | Design · recipe needed |
+| plannen | Hoofdplanner | `mission-plan` | [Component](packages/operations/src/planner.ts) |
+| plannen | Faseplanner | `phase-plan` | Reviewed recipe, no package |
+| plannen | Taakontleder | `task-decompose` | Reviewed recipe, no package |
+| plannen | Afhankelijkheidsplanner | `dependency-map` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) |
+| plannen | Capaciteitsplanner | `capacity-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/resource-planner/worker.ts) |
+| plannen | Risicoplanner | `risk-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/risk-planner/worker.ts) |
+| plannen | Herplanner | `mission-replan` | [Component](packages/operations/src/replan.ts) |
+| plannen | Doelbeoordelaar | `goal-review` | Contract written, not built yet |
+| plannen | Fase-integrator | `phase-integrate` | [Ready for factory use, not used yet](generated/workers/phase-integrator/worker.js) |
+| zoeken | WebSearch | `web-search` | Design only |
+| zoeken | Onderzoekszoeker | `research-search` | Design only |
+| zoeken | Kennisbankzoeker | `knowledge-search` | Design only |
+| zoeken | RepoSearch | `repo-search` | [Component](packages/operations/src/reposearch.ts) |
+| zoeken | Documentatiezoeker | `docs-search` | Design only |
+| zoeken | Wetgevingszoeker | `legal-search` | Design only |
+| zoeken | Bronversiebeheer | `source-version` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) |
+| zoeken | Bronontdubbelaar | `source-dedupe` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) |
+| zoeken | Bronselectie | `source-rank` | Design only |
+| analyseren | Documentextractie | `document-extract` | Design only |
+| analyseren | Beweringenextractie | `claim-extract` | Design only |
+| analyseren | Bronkoppeling | `evidence-map` | Design only |
+| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` | Contract written, not built yet |
+| analyseren | Onderzoeksmethode | `method-review` | Design only |
+| analyseren | Statistische analyse | `stats-analyze` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) |
+| analyseren | Juridische analyse | `legal-analyze` | Design only |
+| analyseren | Datakwaliteit | `data-quality` | Design only |
+| analyseren | Eisenanalyse | `requirements-analyze` | Contract written, not built yet |
+| analyseren | Architectuuranalyse | `architecture-analyze` | Design only |
+| uitvoeren | API-integratie | `api-integrate` | Design only |
+| uitvoeren | Webcontent | `content-write` | Design only |
+| uitvoeren | TypeScript | `typescript-code` | [Component](packages/operations/src/code-worker.ts) |
+| uitvoeren | Python | `python-code` | Design only |
+| uitvoeren | SQL | `sql-code` | Design only |
+| uitvoeren | HTML/CSS | `html-css` | Design only |
+| uitvoeren | Documenten | `document-produce` | Design only |
+| uitvoeren | Spreadsheet | `spreadsheet-process` | Design only |
+| uitvoeren | Testschrijver | `test-author` | Design only |
+| uitvoeren | Codeherstel | `code-refactor` | Design only |
+| uitvoeren | Hergebruik | `repo-reuse` | Design only |
+| uitvoeren | Worker Builder | `worker-assemble` | [Component](packages/operations/src/source-worker-builder.ts) |
+| uitvoeren | Repair Worker | `worker-repair` | Design only |
+| uitvoeren | Resultaatopmaak | `artifact-format` | Design only |
+| controleren | Citaatcontrole | `citation-check` | Design only |
+| controleren | Inhoudelijke broncontrole | `semantic-check` | Design only |
+| controleren | Schemavalidatie | `schema-check` | [Ready for factory use, not used yet](generated/workers/schema-check/worker.js) |
+| controleren | Unit-testuitvoering | `unit-test` | [Component](packages/operations/src/docker-project-suite.ts) |
+| controleren | Beveiligingscontrole | `security-review` | Design only |
+| controleren | Licentiecontrole | `license-review` | Design only |
+| controleren | Toegankelijkheid | `accessibility-check` | Design only |
+| controleren | Regressiecontrole | `regression-check` | Design only |
+| controleren | Kwaliteitsmeting | `quality-measure` | [Component](packages/operations/src/registry.ts) |
+| samenvoegen | Resultatenintegratie | `result-integrate` | [Ready for factory use, not used yet](generated/workers/result-integrator/worker.js) |
+| samenvoegen | Samenhangscontrole | `consistency-check` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/consistency-checker/worker.ts) |
+| samenvoegen | Bronverantwoording | `provenance-report` | Reviewed recipe, no package |
+| samenvoegen | Oplevercontrole | `delivery-check` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) |
+| samenvoegen | Overdrachtsnotitie | `handoff-write` | Design only |
 
 </details>
 

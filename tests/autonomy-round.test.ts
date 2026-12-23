@@ -5,7 +5,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFi
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {appendLedger,readLedger} from "../packages/operations/src/autonomy-ledger.ts";
-import {LEDGER,loadLedger,planBuilds,runRound,verifyStore} from "../packages/operations/src/autonomy-round.ts";
+import {LEDGER,loadLedger,runRound,verifyStore} from "../packages/operations/src/autonomy-round.ts";
 import {buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
 import {canonical} from "../packages/operations/src/build-contract.ts";
 import {seedContracts} from "../packages/operations/src/seed-contracts.ts";
@@ -45,7 +45,6 @@ test("a round admits passing seed builds, records them and leaves them alone aft
   assert.deepEqual(r.events.map(e=>e.type),["worker.admitted"]);assert.equal(await status(d.data,"schema-check"),"active");await verifyStore(d.data);
   const before=await loadLedger(d.data),again=await go(d.data,b);
   assert.deepEqual(again.events,[]);assert.deepEqual(again.checked,["schema-check"]);assert.equal(await loadLedger(d.data),before);
-  assert.ok(!planBuilds(readLedger(before)).some(j=>j.role==="schema-check"));
 });
 test("with the switch off nothing is written",async t=>{
   for(const enabled of [undefined,"","TRUE","1"]){const d=temp(t),b=d.builds();await build(b,"schema-check");
@@ -67,7 +66,6 @@ test("healing: a broken worker is switched off, built again first and only then 
   await assert.rejects(verifyStore(d.data),/differs from the ledger/);
   const broke=await go(d.data,d.builds());assert.deepEqual(broke.events.map(e=>e.type),["worker.failed"]);
   assert.equal(await status(d.data,"schema-check"),"off");assert.ok(!existsSync(join(d.data,"generated/workers/schema-check")));
-  assert.equal(planBuilds(readLedger(await loadLedger(d.data)))[1].role,"schema-check");
   const fixed=await go(d.data,b);assert.deepEqual(fixed.events.map(e=>e.type),["worker.repaired"]);assert.equal(await status(d.data,"schema-check"),"active");
 });
 test("after three failed repairs it stays off until a person decides, and other work goes on",async t=>{
@@ -78,7 +76,6 @@ test("after three failed repairs it stays off until a person decides, and other 
   await go(d.data,bad);await go(d.data,bad);assert.equal(await status(d.data,"schema-check"),"stopped");
   await build(b,"phase-integrator");const r=await go(d.data,b);
   assert.deepEqual(r.events.map(e=>(e as any).role),["phase-integrator"]);assert.deepEqual(r.notes,["schema-check: already stopped"]);
-  assert.ok(!planBuilds(readLedger(await loadLedger(d.data))).some(j=>j.role==="schema-check"));
   const back=await go(d.data,b,{resume:{target:"schema-check",person:"E-AI-MODEL"}});assert.deepEqual(back.events.map(e=>e.type),["decision.resume","worker.repaired"]);
 });
 test("a missing sandbox stops the round and blames nobody",async t=>{
@@ -121,7 +118,7 @@ test("Git rehearsal: store, promote once a day, undo a bad promotion and wait fo
   assert.match(readFileSync(join(repo,"README.md"),"utf8"),/Built autonomously:\*\* \[schema-check\]/);
   assert.match(sh("promote",d.data),/Already promoted today/);assert.match(sh("guard","-"),/healthy/);
   assert.match(sh("guard","-",{AUTONOMY_CHECK:"false"}),/was undone/);
-  assert.ok(!git(origin,"ls-tree","-r","--name-only","main").includes("generated/workers"));
+  assert.doesNotMatch(git(origin,"ls-tree","-r","--name-only","main"),/^generated\/workers/m);
   // Same content as before the promotion, with both commits still in history.
   assert.equal(git(origin,"rev-parse","main^{tree}"),git(origin,"rev-parse","main~2^{tree}"));
   assert.match(sh("guard","-"),/not a promotion/);

@@ -18,7 +18,7 @@ open)
   if [[ -n "$(git_net ls-remote "$remote" "refs/heads/$branch")" ]]; then
     git_net clone -q --single-branch --branch "$branch" "$remote" "$data"
     # The branch may contain generated files only. Anything else stops the loop.
-    if git -C "$data" ls-files | grep -vE '^generated/(ledger\.jsonl|workers/[a-z0-9-]+/(build|cases|contract)\.json|workers/[a-z0-9-]+/worker\.js)$'; then echo 'Unexpected file on the worker branch' >&2; exit 1; fi
+    if git -C "$data" ls-files | grep -vE '^generated/(ledger\.jsonl|receipts/[0-9]{6}-[0-9]+-[0-9]+\.json|workers/[a-z0-9-]+/(build|cases|contract)\.json|workers/[a-z0-9-]+/worker\.js)$'; then echo 'Unexpected file on the worker branch' >&2; exit 1; fi
     if [[ -n "$(git -C "$data" ls-files -s | grep -v '^100644 ' || true)" ]]; then echo 'Unexpected file type on the worker branch' >&2; exit 1; fi
   else
     git init -q "$data"; git -C "$data" checkout -q -b "$branch"; git -C "$data" remote add origin "$remote"
@@ -56,7 +56,7 @@ promote)
     if (( resumed <= undo )); then say 'A promotion was undone. Start this workflow with resume = promotion to continue.'; exit 0; fi
   fi
   node scripts/autonomy-round.ts verify "$data"
-  rm -rf generated/workers generated/ledger.jsonl; mkdir -p generated; cp -R "$data/generated/." generated/
+  rm -rf generated/workers generated/receipts generated/ledger.jsonl; mkdir -p generated; cp -R "$data/generated/." generated/
   # New history alone is no reason to touch main; a changed set of workers is.
   if [[ -z "$(git status --porcelain --untracked-files=all -- generated/workers)" ]]; then git checkout -q -- generated 2>/dev/null || true; git clean -fdq -- generated; say 'Main already has these workers.'; exit 0; fi
   npm run -s readme:update

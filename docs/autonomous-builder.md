@@ -34,7 +34,7 @@ De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gev
 
 `isolated-candidate.ts` draait de code in een container zonder netwerk, schrijfrechten of omgevingsvariabelen van de host. De container krijgt alleen invoer. De verwachte antwoorden blijven erbuiten, dus code kan geen geslaagde test voorspiegelen. Alles wordt twee keer gevraagd, in omgekeerde volgorde, zodat geheugen of toeval zichtbaar wordt.
 
-De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol, de zes startcontracten en twee ontbrekende catalogusrollen. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
+De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol, hoogstens twee startcontracten en één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
 
 **Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Modellen delen fouten (`kim-2025` in de [bibliografie](../evidence/bibliography.yaml)). Of twee families dat hier genoeg verkleinen, is niet gemeten.
 
@@ -61,9 +61,9 @@ Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen 
 Vier keer per dag probeert GitHub een ronde te starten; overgeslagen rondes zijn normaal. Een ronde doet dit:
 
 1. **Bewaken.** Zakt `main` na de laatste promotie twee keer voor zijn tests, dan wordt precies die promotie teruggedraaid.
-2. **Plannen.** Alleen ontbrekende of kapotte workers worden gebouwd, kapotte eerst.
+2. **Plannen.** De fabriek kiest met haar eigen workers wat er gebouwd wordt, hoogstens twee startcontracten per ronde. Kapotte gaan voor. Zie hieronder.
 3. **Helen.** Elke bewaarde worker wordt opnieuw gedraaid. Klopt er iets niet, dan gaat hij uit en wordt hij opnieuw gebouwd volgens hetzelfde contract. Na drie mislukte reparaties wacht hij op een mens.
-4. **Keuren en bewaren.** Wat door de poort komt, gaat naar de branch `autonomy/workers`, met een regel in `generated/ledger.jsonl`.
+4. **Controleren, keuren en bewaren.** Alleen builds die de controle met eigen workers doorstaan, gaan naar de poort. Wat daar doorheen komt, gaat naar de branch `autonomy/workers`, met een regel in `generated/ledger.jsonl`.
 5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd.
 
 De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. Dat logboek heeft een hashketen, geen aparte handtekening.
@@ -72,12 +72,37 @@ De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. D
 
 **Na een stop.** Start de workflow `autonomous-builder` met de hand en vul bij `resume` de naam van de worker in, of `promotion` na een teruggedraaide promotie.
 
-**Nog niet aanwezig.** Niets gebruikt deze workers al. Er is geen terugval op een oudere versie: een kapotte worker is uit tot de reparatie slaagt. Bestaande code verbeteren doet deze kringloop niet.
+**Nog niet aanwezig.** Buiten de fabriek gebruikt niets deze workers. Er is geen terugval op een oudere versie: een kapotte worker is uit tot de reparatie slaagt. Bestaande code verbeteren doet deze kringloop niet.
+
+## De fabriek gebruikt haar eigen workers
+
+`factory-round.ts` verdeelt het denkwerk van een ronde over toegelaten workers. De bestaande `selectWorker` kiest wie een taak kan, en de bestaande missieregels bewaken volgorde en afhankelijkheden.
+
+| Stap | Taak | Worker nu | Wat het antwoord beslist |
+| --- | --- | --- | --- |
+| Plan | Lokaal werk scheiden van werk dat een besluit vraagt | `risk-planner` | Alleen lokaal werk mag gekozen worden |
+| Plan | Voortgang van vorige builds samenvoegen | `phase-integrator` | De voorrang van elke rol |
+| Plan | Kiezen binnen het budget | `resource-planner` | Welke builds starten |
+| Controle | Vorm van bouwverslagen | `schema-check` | Een misvormd verslag gaat niet door |
+| Controle | Startcontract, verslag en pakket vergelijken | `consistency-checker` | Bij onenigheid gaat de build niet door |
+| Controle | Gepland tegen geleverd | `delivery-check` | Wat opnieuw moet |
+| Controle | Eén geordende achterstand maken | `result-integrator` | De volgorde bij bijna gelijke voorrang in de volgende ronde |
+| Controle | Volledigheid van herkomst | nog geen pakket | Staat als ontbrekende vaardigheid in het logboek |
+
+Dit is rekenwerk, geen inhoudelijk toezicht. Vaste code leest de feiten, controleert elk antwoord en voert uit.
+
+- **Precies welke worker.** Naam, versie, bronhash, contracthash en het logboek of certificaat dat ervoor instaat. Afwijkende bytes draaien niet.
+- **Hoe hij draait.** In dezelfde afgesloten container als de poort, met alleen de invoer.
+- **Fout antwoord.** De taak mislukt en alles wat ervan afhangt blijft staan. Een zelfgebouwde worker gaat dan uit en wordt opnieuw gebouwd.
+- **Ontbrekende worker.** Dan geldt een vaste standaardregel en komt de vaardigheid als ontbrekend in het verslag.
+- **Ontvangstbewijs.** `generated/receipts/` bewaart per ronde de invoer, uitvoer, hashes, controle en beslissingen, in een keten.
+
+Het plan toont ook wat er zonder voortgangsmeting gekozen zou zijn (`withoutProgress`). Zo is te zien of een worker echt verschil maakte.
 
 ## Verhouding tot bestaande afspraken
 
 - **Geen `proven`.** Een geslaagde poort is een codetest en geeft nooit het bewijslabel `proven`. Zie de [roadmap](first-product-roadmap-2026-11-11.md).
-- **Geen rechten door een test.** Een toegelaten worker krijgt geen uitvoer-, publicatie- of productierechten. Zie het [productcontract](dashboard-product-contract-v0.1.md).
+- **Geen rechten door een test.** Een toegelaten worker krijgt geen publicatie- of productierechten. Rekenen voor de fabriek zelf, in de container, valt onder [voorstel 0003](../proposals/0003-factory-uses-its-workers.md). Zie het [productcontract](dashboard-product-contract-v0.1.md).
 - **Herstel stopt na drie mislukte pogingen.** Het defecte onderdeel blijft dan uit tot iemand beslist. Ander werk gaat door.
 - **Naar `main` binnen grenzen.** [Voorstel 0002](../proposals/0002-autonomous-workers.md) zegt wat zonder mens mag en wat niet.
 - **Naast de catalogusfabriek.** Die bouwt vaste, beoordeelde recepten. Deze bouwer schrijft nieuwe code en heeft daarom een eigen sandbox en poort. Beide laten vrijgave aan het register.

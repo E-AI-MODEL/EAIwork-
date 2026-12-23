@@ -25,6 +25,9 @@ on:
       - 'scripts/autonomy-*'
       - 'tests/autonomy-*'
       - 'generated/**'
+      - 'packages/operations/src/factory-*.ts'
+      - 'scripts/factory-round.ts'
+      - 'tests/factory-round.test.ts'
   schedule:
     # Several chances: GitHub skips many scheduled runs. Extra rounds find nothing new and change nothing.
     - cron: '47 2,8,14,20 * * *'
@@ -54,25 +57,60 @@ jobs:
           EAI_DOCKER_SMOKE: "1"
         run: |
           set -euo pipefail
-          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts tests/contract-drafter.test.ts tests/autonomy-round.test.ts | tee isolation.tap
+          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts tests/contract-drafter.test.ts tests/autonomy-round.test.ts tests/factory-round.test.ts | tee isolation.tap
           grep -q '^# skipped 0$' isolation.tap
           grep -q '^# fail 0$' isolation.tap
   plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      previous: ${{ steps.previous.outputs.run }}
+      worker_head: ${{ steps.plan.outputs.worker_head }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
-      - name: Plan only what is missing or broken
+      - run: docker pull node:22-alpine
+      - name: Find the previous finished round
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Main follows main only. A trial branch may also follow its own earlier rounds.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/autonomous-builder.yml/runs?status=success&per_page=100" | jq -r --arg b "$BRANCH" --argjson me "$GITHUB_RUN_ID" --arg repo "$GITHUB_REPOSITORY" \
+            '[.workflow_runs[]|select((.event=="schedule" or .event=="workflow_dispatch") and .id<$me and .head_repository.full_name==$repo and (.head_branch=="main" or .head_branch==$b))][0].id // ""')
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: steps.previous.outputs.run != ''
+        # Without the earlier builds the plan still works, only without measured progress. It says so.
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run }}
+          path: ${{ runner.temp }}/previous
+      - name: Let the factory's own workers plan the round
         id: plan
+        env:
+          PREVIOUS_RUN: ${{ steps.previous.outputs.run }}
         run: |
           set -euo pipefail
           bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
-          node scripts/autonomy-round.ts plan "$RUNNER_TEMP/workers"
+          echo "worker_head=$(git -C "$RUNNER_TEMP/workers" rev-parse -q --verify HEAD || true)" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/previous"
+          node scripts/factory-round.ts plan "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: factory-plan
+          path: ${{ runner.temp }}/plan/
+          if-no-files-found: error
+          retention-days: 90
   build:
     needs: [sandbox, plan]
     # Code from a fork never reaches the model run.
@@ -164,9 +202,51 @@ jobs:
           path: ${{ runner.temp }}/verdict.json
           if-no-files-found: error
           retention-days: 90
+  check:
+    needs: [plan, build]
+    # Missing builds are a finding for this job, not a reason to skip it.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/builds
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: github.ref != 'refs/heads/main' && needs.plan.outputs.previous != ''
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.previous }}
+          pattern: factory-receipts
+          path: ${{ runner.temp }}/previous
+      - name: Let the factory's own workers check the round
+        env:
+          WORKER_HEAD: ${{ needs.plan.outputs.worker_head }}
+        run: |
+          set -euo pipefail
+          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
+          # Plan and check must judge the same set of workers.
+          test "$(git -C "$RUNNER_TEMP/workers" rev-parse -q --verify HEAD || true)" = "$WORKER_HEAD"
+          mkdir -p "$RUNNER_TEMP/previous"
+          node scripts/factory-round.ts check "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/builds" "$RUNNER_TEMP/check"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: factory-receipts
+          path: ${{ runner.temp }}/check/
+          if-no-files-found: error
+          retention-days: 90
   round:
-    needs: [sandbox, plan, build]
-    # A failed build job is a missing build, not a reason to skip healing.
+    needs: [sandbox, plan, build, check]
+    # A failed build or check admits nothing, but is not a reason to skip healing.
     if: >-
       !cancelled() && needs.sandbox.result == 'success' && needs.plan.result == 'success' &&
       github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
@@ -192,7 +272,6 @@ jobs:
         run: bash scripts/autonomy-publish.sh guard -
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: autonomous-build-*
           path: ${{ runner.temp }}/builds
       - name: Heal, judge again and record
         env:
@@ -202,7 +281,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/builds"
           bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
-          node scripts/autonomy-round.ts round "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds"
+          node scripts/autonomy-round.ts round "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds" "$RUNNER_TEMP/builds/factory-receipts"
       - name: Store on the worker branch and promote at most once a day
         env:
           AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}

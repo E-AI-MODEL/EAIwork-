@@ -31,4 +31,4 @@ Documenten met een datum in de naam zijn momentopnamen en worden niet bijgewerkt
 | Momentopnamen | [bouwplan 10 november](buildplan-eaiwork-2026-11-10.md), [repositorycontrole 10 november](repository-review-2026-11-10.md), [echte GitHub-artifactproef](github-artifact-real-proof-2026-11-10.md), [alignmentrapport 10 november](alignment/alignment-rapport-2026-11-10.md) |
 
 - **GitHub-intake en workerregister:** [aansluiten, herhalen en uitkomsten lezen](repository-intake.md).
-- **Zelfstandige bouwer:** [contract, codeschrijver, poort en kringloop](autonomous-builder.md), [wat zonder mens mag](../proposals/0002-autonomous-workers.md).
+- **Zelfstandige bouwer:** [contract, codeschrijver, poort en kringloop](autonomous-builder.md), [wat zonder mens mag](../proposals/0002-autonomous-workers.md), [intern gebruik van workers](../proposals/0003-factory-uses-its-workers.md).

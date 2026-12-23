@@ -28,7 +28,7 @@ let contract:BuildContract|null=null;
 if(mode==="calibration")contract=calibration();
 else if(mode==="seed"){contract=seedContracts().find(c=>c.role===role)??null;if(!contract)throw new Error("unknown seed role");}
 else{
-  const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
+  const open=autonomousAssignments(),assignment=open.find(a=>a.role===role)??open[(Number(round)-1)%open.length];
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
   const drafter=await localAuthor(LOCAL_MODELS.drafter,Number(round));
   summary.drafter={name:drafter.name,digest:drafter.digest};

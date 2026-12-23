@@ -1,15 +1,17 @@
 import {readFileSync,writeFileSync,existsSync,readdirSync} from "node:fs";
-import {pathToFileURL} from "node:url";
+import {pathToFileURL,fileURLToPath} from "node:url";
 import {WORKER_BLUEPRINTS} from "../packages/operations/src/catalog.ts";
 import {catalogueRecipeIds,legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "../packages/operations/src/catalogue-builder.ts";
 import {catalogLink} from "../packages/operations/src/catalog-links.ts";
 import {createHash} from "node:crypto";
+import {factoryInventory,type InventoryState} from "../packages/operations/src/factory-inventory.ts";
 
 export const START="<!-- eaiwork:generated-status:start -->";
 export const END="<!-- eaiwork:generated-status:end -->";
 export const ORG_START="<!-- eaiwork:generated-architecture:start -->";
 export const ORG_END="<!-- eaiwork:generated-architecture:end -->";
 const root=new URL("../",import.meta.url);
+const organisation=await factoryInventory(fileURLToPath(root));
 const features=[
   {name:"GitHub account intake",file:"packages/operations/src/account-intake.ts",test:"tests/account-intake.test.ts",
     scope:"Finds visible repositories and reports skipped or unavailable checks."},
@@ -41,6 +43,8 @@ const features=[
     scope:"Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation."},
   {name:"Autonomous loop",file:"packages/operations/src/autonomy-round.ts",test:"tests/autonomy-round.test.ts",
     scope:"Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch."},
+  {name:"Factory work by factory workers",file:"packages/operations/src/factory-round.ts",test:"tests/factory-round.test.ts",
+    scope:"Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;
@@ -64,14 +68,6 @@ function candidateRows(){
   }
   return {modern,legacy};
 }
-function roleStorage(id:string,inventory:ReturnType<typeof candidateRows>){
-  if(inventory.modern.has(id))return "[Stored fixture candidate](evidence/catalogue-role-factory/"+id+"/)";
-  if(inventory.legacy.has(id))return "[Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/"+id+"/)";
-  if(catalogueRecipeIds().includes(id))return "Reviewed recipe · package pending";
-  const link=catalogLink(id);
-  return link?"[Linked component]("+link.module+")":"Design · recipe needed";
-}
-
 /** Folder names only. The ledger test checks that each folder is explained by a recorded round. */
 function autonomousRows(){
   const dir=new URL("generated/workers/",root);
@@ -121,42 +117,66 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
   ].join("\n");
 }
 
-export function renderArchitecture(){
-  const inventory=candidateRows();
-  const rows=WORKER_BLUEPRINTS.map(role=>
-    "| "+role.group+" | "+role.name+" | "+role.taskKinds.map(t=>"\x60"+t+"\x60").join(", ")+" | "+roleStorage(role.id,inventory)+" |");
+const STATE:Record<InventoryState,string>={used:"Used by the factory",ready:"Ready for factory use, not used yet","out-of-service":"Out of service",component:"Component",
+  "recipe-waiting":"Reviewed recipe, no package","seed-waiting":"Contract written, not built yet",design:"Design only"};
+/** The organisation as receipts show it. An arrow exists only between tasks that this code connects. */
+function operational(){
+  const by=(task:string)=>organisation.rows.find(r=>r.tasks.includes(task)),node=(id:string,label:string,task:string)=>{const r=by(task);return "    "+id+"[\""+label+"<br/>"+(r?r.id+" · "+r.accepted+"×":"no receipt here yet")+"\"]"+(r?"":":::none");};
+  const usable=organisation.rows.filter(r=>r.state==="used"||r.state==="ready").sort((a,b)=>Number(b.state==="used")-Number(a.state==="used")||Number(b.origin==="generated")-Number(a.origin==="generated")||(a.id<b.id?-1:1));
   return [
-    ...[
+    "### Organisation in operation",
+    "",
+    "Built from the ledger, packages and receipts in this checkout. A number is the count of accepted runs of the stored version.",
+    "",
+    "\x60\x60\x60mermaid",
+    "flowchart TB",
+    "  classDef none stroke-dasharray: 4 4",
+    "  subgraph MACRO[\"Macro · trusted code, no worker\"]",
+    "    ROUND[\"Factory round: reads state, checks every answer, acts on it\"]",
+    "    GATE[\"Gate and ledger: admit, switch off, promote\"]",
+    "  end",
+    "  subgraph PLAN[\"Micro · plan the round\"]",
+    node("SCOPE","Separate local work from decisions","scope-work"),
+    node("PROGRESS","Integrate progress of earlier builds","measure-progress"),
+    node("CHOOSE","Choose builds within budget","choose-builds"),
+    "  end",
+    "  BUILD[\"Builder: two local models, isolated tests\"]",
+    "  subgraph CHECK[\"Micro · check the round\"]",
+    node("FORM","Check build records","check-records"),
+    node("SOURCES","Compare sources","compare-sources"),
+    node("DELIVERY","Compare planned and delivered","compare-delivery"),
+    node("BACKLOG","Integrate the backlog","write-backlog"),
+    node("TRACE","Report provenance","report-provenance"),
+    "  end",
+    "  ROUND --> SCOPE & PROGRESS",
+    "  SCOPE & PROGRESS --> CHOOSE --> BUILD --> FORM --> SOURCES --> DELIVERY --> BACKLOG --> TRACE",
+    "  DELIVERY -->|eligible builds| GATE",
+    "  BACKLOG -->|next round| ROUND",
+    "  GATE -->|admitted workers| ROUND",
+    "\x60\x60\x60",
+    "",
+    "| Worker | Made by | Version | Status | Accepted runs | Refused | Last run |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...usable.map(r=>"| ["+r.id+"]("+r.source+") | "+(r.origin==="generated"?"the factory itself":"reviewed recipe")+" | "+r.version+" | "+STATE[r.state]+" | "+r.accepted+" | "+r.refused+" | "+(r.lastRun??"–")+" |"),
+    "",
+    organisation.rounds.length?"**Recorded factory rounds:** "+organisation.rounds.length+". Latest: run "+organisation.rounds.at(-1)!.run+", chose "+(organisation.rounds.at(-1)!.chosen.join(", ")||"nothing")+".":"**Recorded factory rounds:** none on this branch yet.",
+    ...(organisation.gaps.length?["","**Capabilities the last round missed:** "+organisation.gaps.map(g=>"\x60"+g.taskKind+"\x60 for "+g.neededFor).join(", ")+"."]:[]),
+    "",
+    "The "+organisation.supervisors.names.length+" earlier trial supervisors ("+organisation.supervisors.names.join(", ")+") are the same code under different names ("+organisation.supervisors.implementations+" implementation). The factory loop does not use them.",
+    "",
+  ];
+}
+
+export function renderArchitecture(){
+  const rows=organisation.rows.map(r=>"| "+r.group+" | "+r.name+" | \x60"+r.taskKind+"\x60 | "+(r.source?"["+STATE[r.state]+"]("+r.source+")":STATE[r.state])+" |");
+  return [
   "## Architecture and worker map",
   "",
-  "The first diagram is the implemented catalogue factory path; the organisation below is the target architecture. A successful scheduled run is still required to establish actual operation.",
+  ...operational(),
+    ...[
+  "### Intended organisation",
   "",
-  "\x60\x60\x60mermaid",
-  "flowchart LR",
-  "  TICK[\"Hour :23 UTC\"] --> SHELF[\"Verify earlier shelf\"]",
-  "  SHELF --> PLAN_LOOP[\"Existing roles: plan and select\"]",
-  "  PLAN_LOOP --> BUILD_LOOP[\"Build one reviewed missing role\"]",
-  "  BUILD_LOOP --> REVIEW_LOOP[\"Separate exact-code review\"]",
-  "  REVIEW_LOOP --> ARCHIVE[\"Candidate branch and draft PR\"]",
-  "  REVIEW_LOOP --> NEXT_LOOP[\"Verified shelf for next round\"]",
-  "  NEXT_LOOP --> SHELF",
-  "  ARCHIVE --> GATE[\"Separate main and release approval\"]",
-  "\x60\x60\x60",
-  "",
-  "**Stored current factory roles:** "+[...inventory.modern].sort().map(id=>"["+id+"](evidence/catalogue-role-factory/"+id+"/)").join(", ")+".",
-  "",
-  "This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.",
-  "",
-  "```mermaid",
-  "flowchart LR",
-  "  REQUEST[\"Request and limits\"] --> PLAN[\"Mission and phases\"]",
-  "  PLAN --> RUN[\"Assigned worker and receipt\"]",
-  "  RUN --> LOG[\"Operations journal\"]",
-  "  INDEPENDENT[\"Independent source or registered check\"] --> EVIDENCE[\"Derived evidence status\"]",
-  "  GAP[\"Capability gap\"] --> BUILDER[\"Builder: code, contract and certificate\"]",
-  "  BUILDER --> CHECKER[\"Separate checker and release gate\"]",
-  "  CHECKER -->|admitted version| RUN",
-  "```",
+  "The design the project works toward. A box here is not a claim that it runs.",
   "",
   "<details>",
   "<summary>Complete target organogram and worker lifecycle</summary>",
@@ -263,9 +283,9 @@ export function renderArchitecture(){
   "<details>",
   "<summary>All catalogue roles, grouped by phase, with checkout status</summary>",
   "",
-  "Stored does not mean active. A reviewed recipe without a stored package is not counted as code. Earlier trial supervisors: [mission planner](evidence/legacy-catalogue-shelf/control/candidate-mission-planner/), [phase dispatcher](evidence/legacy-catalogue-shelf/control/candidate-phase-dispatcher/), [delivery guard](evidence/legacy-catalogue-shelf/control/candidate-delivery-guard/).",
+  "\"Used\" needs an accepted receipt for exactly the stored version. \"Component\" is code in this repository that the factory loop does not call.",
   "",
-  "| Phase | Catalogue role | Task type | Checkout status |",
+  "| Phase | Catalogue role | Task type | Status here |",
   "| --- | --- | --- | --- |"
 ],
     ...rows,

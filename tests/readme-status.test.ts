@@ -45,13 +45,14 @@ test("top-level README architecture is generated and lists every catalogue task 
   assert.match(map,/flowchart TB/);
   assert.match(map,/micro|Micro/);
   assert.match(map,/approved for scope/);
-  assert.match(map,/target organisation/);
-  assert.match(map,/Checkout status/);
-  assert.match(map,/Capaciteitsplanner.*Stored fixture candidate/);
-  assert.match(map,/Faseplanner.*Reviewed recipe · package pending|Faseplanner.*Stored fixture candidate/);
-  assert.match(map,/WebSearch.*Design · recipe needed/);
-  assert.match(map,/Separate main and release approval/);
-  assert.match(map,/Verified shelf for next round/);
+  assert.match(map,/Intended organisation/);
+  assert.match(map,/Capaciteitsplanner.*(Used by the factory|Ready for factory use)/);
+  assert.match(map,/WebSearch.*Design only/);
+  assert.match(map,/3 earlier trial supervisors .*\(1 implementation\)/);
+  // A worker counts as used only when a receipt for its stored bytes exists.
+  const {factoryInventory}=await import("../packages/operations/src/factory-inventory.ts");
+  const {rows,rounds}=await factoryInventory(new URL("..",import.meta.url).pathname);
+  assert.ok(rows.every(r=>(r.state==="used")===(r.accepted>0)));if(!rounds.length)assert.ok(rows.every(r=>r.state!=="used"));
   for(const [,diagram] of map.matchAll(/\x60\x60\x60mermaid\n([\s\S]+?)\n\x60\x60\x60/g)){
     const anchors=new Set([...diagram.matchAll(/\b([A-Z_]+)(?:\[|\{)"/g)].map(x=>x[1]));
     for(const [,from,to] of diagram.matchAll(/^  ([A-Z_]+) (?:-->|-\.\->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))
