@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "a27013d8f7412b79eee8b137f7ca71387ce21359adb5ef804b376629b6eacf12",
+    "subject": {
+      "workerId": "risk-planner",
+      "version": "0.1.0",
+      "sourceSha256": "014eb058644fda6efc2a2f34ff00f1aba935aa97e9f258e145c17e444fbcd290",
+      "contractSha256": "d0a469ee54a6d69d9a410f9e8a0e0aba8209fdea7472392fcfabbde570db9b40",
+      "suite": "catalogue-risk-planner-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "RFKPCYO8bxUzXmllx69lmQx3Jt4qpE5uJzJ7TPtf5iAD2Jxd/7OwZ7HhojnLa2YwP2fa9kd4Ci177fKSuXP8Cg=="
+}

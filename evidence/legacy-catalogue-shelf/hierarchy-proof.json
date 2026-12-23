@@ -1,0 +1,54 @@
+{
+  "top": {
+    "supervisors": 3,
+    "proof": {
+      "task": "prepare-handoff",
+      "steps": [
+        {
+          "stepId": "select",
+          "workerId": "batch-stride-3",
+          "input": "472e8ca8dc82ac123c7d83dc094f64fa2e17793aabce11acbf5f859470ccf874",
+          "output": "e93abdefafbfa5991714a58c2a833e44d54916d045b71e7cf9595c4cb969dee6"
+        },
+        {
+          "stepId": "assemble",
+          "workerId": "batch-batch-lines-3",
+          "input": "e93abdefafbfa5991714a58c2a833e44d54916d045b71e7cf9595c4cb969dee6",
+          "output": "076316ea9e81a68eaef520795b3036b844f9af000a2879610a06cde75b36f66c"
+        }
+      ],
+      "admitted": 0
+    }
+  },
+  "catalogue": {
+    "rows": [
+      {
+        "role": "dependency-mapper",
+        "status": "independently-checked",
+        "checks": 2
+      },
+      {
+        "role": "source-deduplicator",
+        "status": "independently-checked",
+        "checks": 2
+      },
+      {
+        "role": "statistics-analyzer",
+        "status": "independently-checked",
+        "checks": 2
+      },
+      {
+        "role": "source-versioner",
+        "status": "independently-checked",
+        "checks": 2
+      },
+      {
+        "role": "delivery-check",
+        "status": "independently-checked",
+        "checks": 2
+      }
+    ],
+    "scope": "technical-candidate-review",
+    "activations": 0
+  }
+}

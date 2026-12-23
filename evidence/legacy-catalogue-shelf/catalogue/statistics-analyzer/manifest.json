@@ -1,0 +1,12 @@
+{
+  "role": "statistics-analyzer",
+  "version": "0.1.0",
+  "sourceSha256": "bccb710abad0bb40ea52510b35651f7d3ec9a31129dc9fa4af9001c08b00353d",
+  "suite": "catalogue-statistics-analyzer-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

@@ -5,10 +5,14 @@ import {lstat,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {catalogueRecipeIds,reviewedCatalogueMaterial} from "./catalogue-builder.ts";
+import {legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "./catalogue-builder.ts";
 import {verifyWorkerCertificate,workerCertificateSubject} from "./worker-certificate.ts";
 
-const cases:Record<string,{input:unknown;output:unknown;bad:unknown}>={
+export const cases:Record<string,{input:unknown;output:unknown;bad:unknown}>={
+  "resource-planner":{input:{budget:3,tasks:[{id:"a",cost:4,priority:9},{id:"c",cost:2,priority:3},{id:"b",cost:2,priority:3},{id:"d",cost:1,priority:0}]},output:{selected:["b","d"],deferred:["a","c"],remaining:0},bad:{budget:1,tasks:[{id:"a",cost:1,priority:1},{id:"a",cost:1,priority:1}]}},
+  "consistency-checker":{input:{records:[{key:"k",value:"z",source:"a"},{key:"k",value:"x",source:"a"},{key:"k",value:"z",source:"a"},{key:"j",value:"y",source:"b"}]},output:{conflicts:[{key:"k",values:["x","z"],sources:["a"]}]},bad:{records:[{key:"k",value:"x",source:"a",extra:true}]}},
+  "risk-planner":{input:{actions:[{id:"send",effect:"external",approved:true},{id:"write",effect:"local",approved:true},{id:"erase",effect:"destructive",approved:true}]},output:{localCandidates:["write"],needsDecision:["send"],blocked:["erase"]},bad:{actions:[{id:"a",effect:"local",approved:"yes"}]}},
+  "phase-planner":{input:{tasks:[{id:"z",dependsOn:["b","a"]},{id:"b",dependsOn:["a"]},{id:"i",dependsOn:[]},{id:"a",dependsOn:[]},{id:"c",dependsOn:["c"]}]},output:{phases:[["a","i"],["b"],["z"]],blocked:["c"]},bad:{tasks:[{id:"a",dependsOn:[]},{id:"a",dependsOn:[]}]}},
   "source-versioner":{input:{sourceId:"base",revision:"r:02"},output:{sourceId:"base",revision:"r:02",qualified:'["base","r:02"]'},bad:{sourceId:"base",revision:"r 02"}},
   "delivery-check":{input:{required:["d","b","a"],delivered:["a","x"]},output:{matches:false,missing:["d","b"],extra:["x"]},bad:{required:["a"],delivered:["a","a"]}},
   "dependency-mapper":{
@@ -36,7 +40,7 @@ async function checkedRead(dir:string,name:string){
 export async function reviewCatalogueCheckpoint(root:string,issuer:string,publicKey:KeyObject){
   if(!(await lstat(root)).isDirectory())throw new Error("invalid checkpoint directory");
   const holds:unknown=JSON.parse(await checkedRead(root,"holds.json"));
-  const ids=catalogueRecipeIds();
+  const ids=legacyCatalogueRecipeIds();
   if(!Array.isArray(holds)||!holds.every(id=>typeof id==="string"&&ids.includes(id))||holds.length!==new Set(holds).size)
     throw new Error("invalid catalogue holds");
   const queued:unknown=JSON.parse(await checkedRead(root,"queue.json"));

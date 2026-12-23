@@ -1,0 +1,12 @@
+{
+  "role": "resource-planner",
+  "version": "0.1.0",
+  "sourceSha256": "d050af4ca7c8c919ab2df6b945500aba8a53143a99ecf0aacd59de33e9c4ba47",
+  "suite": "catalogue-resource-planner-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

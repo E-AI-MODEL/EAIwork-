@@ -1,0 +1,57 @@
+name: Stage reviewed catalogue candidates in a draft PR
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_run_id:
+        description: successful scheduled catalogue factory run on current main
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: catalogue-candidate-pr
+      cancel-in-progress: false
+    # Opt-in only. The scheduled build/review workflow has no write permission.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Validate run identity, review exact shelf and stage only candidate files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.reviewed_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          repo=E-AI-MODEL/EAIwork-
+          workflow=$(gh api "repos/$repo/actions/workflows/catalogue-role-factory.yml" --jq '.id')
+          sha=$(git rev-parse HEAD)
+          gh api "repos/$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" --arg repo "$repo" --argjson workflow "$workflow" '.head_sha == $sha and .head_branch == "main" and .event == "schedule" and .head_repository.full_name == $repo and .workflow_id == $workflow and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh run download "$RUN_ID" --repo "$repo" --name verified-catalogue-role-shelf --dir .stage-shelf
+          node scripts/catalogue-role-factory.ts stage .stage-shelf .candidate-stage | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ ! -f .candidate-stage/candidate.patch ]]; then echo 'No untracked verified candidate; no branch or PR created.' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          branch="candidate-factory/run-$RUN_ID"
+          git apply --check .candidate-stage/candidate.patch
+          git switch -c "$branch"
+          git apply .candidate-stage/candidate.patch
+          git add -- evidence/catalogue-role-factory/
+          git diff --cached --name-status | awk 'BEGIN{n=0} {if($1!="A" || $2 !~ /^evidence\/catalogue-role-factory\/[a-z0-9-]+\/(worker\.ts|contract\.json|manifest\.json|certificate\.json|public\.pem)$/) exit 1;n++} END{if(!n)exit 1}'
+          git -c user.name='EAIwork candidate factory' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Archive independently reviewed catalogue candidates from run $RUN_ID"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          # If repository policy denies PR creation, fail visibly. The candidate branch remains recoverable; never broaden permissions or merge.
+          gh pr create --repo "$repo" --base main --head "$branch" --draft --title "Archive verified catalogue candidates from run $RUN_ID" --body "Adds exact reviewed fixture packages from scheduled run $RUN_ID. No production trust or activation. Human review and merge required." | tee -a "$GITHUB_STEP_SUMMARY"
