@@ -58,7 +58,7 @@ Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen 
 
 ## Kringloop
 
-Ieder uur om minuut 47 UTC probeert GitHub een ronde te starten; overgeslagen rondes zijn normaal. Een ronde doet dit:
+Een ronde op `main` start zelf de volgende, een uur na zijn eigen begin. GitHub probeert het daarnaast ieder uur om minuut 47 UTC, maar slaat veel rondes over. Staat er al een ronde klaar, dan komt er geen tweede bij. Zet je `AUTONOMY_ENABLED` uit, dan stopt de keten. Een ronde doet dit:
 
 1. **Bewaken.** Zakt `main` na de laatste promotie twee keer voor zijn tests, dan wordt precies die promotie teruggedraaid.
 2. **Plannen.** De fabriek kiest met haar eigen workers wat er gebouwd wordt, hoogstens twee startcontracten per ronde. Kapotte gaan voor. Zie hieronder.
