@@ -105,7 +105,7 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     "**Worker catalogue:** "+links.length+" of "+WORKER_BLUEPRINTS.length+
       " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. The checkout stores "+inventory.modern.size+" current factory role packages and "+inventory.legacy.size+" earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.",
     "",
-    "**Autonomously built packages stored in this checkout:** "+(autonomousRows().map(id=>"["+id+"](generated/workers/"+id+"/)").join(", ")||"none")+". Storage does not grant execution rights. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.",
+    "**Autonomously built packages stored in this checkout:** "+(autonomousRows().map(id=>"["+id+"](generated/workers/"+id+"/)").join(", ")||"none")+". Storage does not grant execution rights outside the factory's own isolated rounds. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.",
     "",
     "The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.",
     "",

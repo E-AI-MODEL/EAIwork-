@@ -32,3 +32,4 @@ Documenten met een datum in de naam zijn momentopnamen en worden niet bijgewerkt
 
 - **GitHub-intake en workerregister:** [aansluiten, herhalen en uitkomsten lezen](repository-intake.md).
 - **Zelfstandige bouwer:** [contract, codeschrijver, poort en kringloop](autonomous-builder.md), [wat zonder mens mag](../proposals/0002-autonomous-workers.md), [intern gebruik van workers](../proposals/0003-factory-uses-its-workers.md).
+- **Technisch kennisgeheugen:** [bronnotities die de bouwer mag raadplegen](../technical-knowledge/README.md). Ze geven advies, geen rechten.

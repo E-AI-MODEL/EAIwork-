@@ -46,7 +46,7 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
-**Autonomously built packages stored in this checkout:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
+**Autonomously built packages stored in this checkout:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights outside the factory's own isolated rounds. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
@@ -350,11 +350,17 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 The architecture section and role list are checked by `npm run readme:check`. Regenerate the role list with `npm run readme:update`.
 <!-- eaiwork:generated-architecture:end -->
 
-## GitHub worker factory
+## Autonomous worker development
 
-The [legacy candidate factory](.github/workflows/candidate-factory.yml) has two fixed cohorts and reports explicitly when neither produces new code. The [catalogue role factory](.github/workflows/catalogue-role-factory.yml) builds one missing reviewed recipe per round when eligible and passes the exact original package through separate review. The previous reviewed shelf is the input to the next round, not a source of executable uploaded bytes. The factory regenerates the verified recipe locally and logs source hashes and input/output receipts when a prior package actually participates in selection, dependency planning or provenance checks.
+The autonomous builder is separate from the fixed-recipe catalogue factory. It proposes new bounded contracts and implementations rather than repeatedly instantiating the same recipe.
 
-On a successful scheduled run the [staging workflow](.github/workflows/catalogue-candidate-pr.yml) independently rechecks the shelf and creates a durable candidate-only branch plus the generated README and a draft PR. It uses no main writes or merging; repository policy may reject the write or PR creation and the run then reports the failure. Storage on a candidate branch is not production admission. Novel roles outside the current catalogue remain proposal-only until their identity, executable recipe and independent fixtures are approved. No-new-implementation, waiting roles and candidate packages are not counted as active workers. See [the build and review flow](docs/candidate-factory.md).
+- **Contract:** a local model drafts typed input and output, examples and refusal cases. Six handwritten seed contracts provide an initial workload; no implementation or rights are granted by the contract.
+- **Independent implementation:** two local models from different families work from the same contract without sharing code. A deterministic test harness checks their results on generated inputs. Both implementations may still share a semantic error.
+- **Isolation and gate:** the candidate runs without network, host environment variables or write access. The model-free gate checks exact files, repeated answers, hashes and deliberate code mutations. A gate pass is not proof of usefulness or semantic correctness.
+- **Storage, repair and promotion:** when the switch is enabled, accepted packages are stored on `autonomy/workers`, with a hash-chained ledger. Each round tests existing packages again, suspends broken packages and tries repair. Three failed repairs stop that package. At most three new workers per day and one tested promotion to main per day are allowed. The promotion guard can undo the last promotion after repeated test failure.
+- **Operation:** GitHub Actions attempts an hourly round at minute 47 UTC. Schedules can be delayed or skipped. The switch is `AUTONOMY_ENABLED=true`; a run already in progress may finish. Stored packages may do checked calculation for the factory's own rounds, in the isolated runner and nowhere else ([proposal 0003](proposals/0003-factory-uses-its-workers.md)). They get no publication or production permissions.
+
+See [the autonomous builder and gate](docs/autonomous-builder.md), [its publication policy](proposals/0002-autonomous-workers.md) and [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml). The storage paths and actual test results, rather than a green workflow alone, establish what was built.
 
 ## Run it locally
 
@@ -431,17 +437,17 @@ eai verify-log <data-dir> <witness-dir> <public-key.pem>
 eai bootstrap-witness <data-dir> <witness-dir> <private-key.pem> <public-key.pem>
 ```
 
-## EAIgit: lokale projectcontrole
+## EAIgit: local project checks
 
-EAIgit kan de bestaande EAIwork-projectworkers lokaal uitvoeren zonder projectcode te starten. Gebruik bijvoorbeeld:
+EAIgit runs existing EAIwork project workers locally without executing project scripts:
 
 ```bash
-node packages/cli/src/eai.ts project-check ./mijn-project site ./mijn-operations
+node packages/cli/src/eai.ts project-check ./my-project site ./my-operations
 ```
 
-Inventarisatie, JavaScript-/Python-syntaxiscontrole en advies lopen via de project-engine. Elke uitkomst wordt met een resultaat-hash en broncontext vastgelegd in het **bestaande** EAIwork-operationslog. De console toont het run-ID. Hergebruik dat ID om na een onderbreking dezelfde resultaten opnieuw te controleren. Een mislukt read-only onderdeel krijgt pas na `--retry` een tweede en laatste poging. De oorspronkelijke bron moet bereikbaar blijven. Bij afwijkende resultaten stopt de voortgang.
+The project engine inventories files, checks JavaScript and Python syntax, and records findings, result hashes and source context in the existing operations journal. The console prints a run ID. Reuse that ID to check results after interruption; a failed read-only step gets one final retry only with `--retry`. The original source must remain accessible. Execution stops when results diverge.
 
-Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma werkt. De openbare EAIgit-wizard is nog niet verbonden met deze lokale engine. Een geslaagd operationslog is ook geen onafhankelijk ondertekend testbewijs. Aanpassingen, onbekende projectscripts en publicatie zijn geen onderdeel van dit commando.
+This read-only check does not establish that a website or program works, and its journal is not independently signed test evidence. The public EAIgit wizard is not connected to this local engine. Editing project files, executing unknown scripts and publishing are outside this command.
 
 ## Repository map
 
@@ -460,7 +466,8 @@ Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma wer
 | `schema/v0.1` | Draft JSON Schema. Not yet enforced in code. |
 | `conformance` | Behavioral vectors any compatible implementation should pass. |
 | `packs` | Example packs. Current data is invented demo data. |
-| `evidence` | Research bibliography with a source type for every claim. |
+| `evidence` | Research bibliography, reviewed current and legacy catalogue worker packages, certificates and trial supervisor evidence. |
+| `generated` | Autonomously generated packages and their ledger when present in the checkout. |
 | `proposals` | Design proposals. |
 | `docs` | Architecture and interface notes. |
 
@@ -482,16 +489,15 @@ Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma wer
 
 The normative behavior of the status ladder lives in `conformance/vectors/`. The server trust boundaries in [SECURITY.md](SECURITY.md) are normative as well and are enforced by `tests/server.test.ts`; they are not yet expressed as vectors. If this README, the specification and a conformance vector disagree, the mismatch should be fixed explicitly in a PR.
 
-## Uitvoerbare codeproef (0.2.0-rc.1)
+## Executable code proof
 
-De lokale codeplan-API geeft bij elk plan een `proof` terug. Alleen na een geslaagde, werkelijk uitgevoerde Docker-projecttest op de huidige geplande bron- en testbestanden staat `proof.status` op `current`. Bij gewijzigde of ongeteste bestanden binnen dat manifest wordt dit `stale`. Een testverklaring geldt niet voor bestanden buiten het plan en maakt geen willekeurige inhoudelijke atoomclaim `proven`.
+The local code-plan API returns a `proof` for every plan. A successful Docker project test on the exact planned source and test files makes its status `current`; changed or untested manifest files make it `stale`. That proof covers only the plan and does not establish unrelated evidence claims.
 
-`npm test` voert de gewone controles uit. De CI voert daarnaast verplichte Docker-proeven en de afzonderlijke eerste productproef uit. Voor die productproef is een echt Ollama-model verplicht. Zonder model stopt de proef. Zie [documentatie](docs/index.md) en [wijzigingen](CHANGELOG.md).
+`npm test` runs the ordinary checks. CI also runs required Docker tests and a separate first-product proof using a real local Ollama model. See [documentation](docs/index.md) and [release history](CHANGELOG.md).
 
 ## Current limits
 
-Not built yet: production authentication, a database, full schema enforcement at runtime, pack authoring UI, user testing or an independently reviewed end-to-end source-provenance/semantic verification flow. The persistent local execution layer runs on one machine. GitHub builds, checks and public-intake pilots are separate; they are not a shared live worker pool. There is no general autonomous planner or web search. The operations journal is hash-chained but not signed into an external witness like the evidence log. The test guards stop a change that fakes a pass in the direct ways; they are not a sandbox against hostile code inside the test process, which is why a person still reads a change before it is applied. Work from pull requests #33-#37 and #48 is not included: it overlaps with the release dossier and code worker that are, and needs a deliberate comparison. A local Ollama provider, synthetic DEV benchmarks and an experimental atom-versus-whole comparator exist, but they do not establish real-world benefit.
-
-## Interface direction
-
-The repository presentation and workbench borrow only **presentation patterns** from strong contemporary AI repositories: a concise first screen, a system diagram before deep documentation, progressive disclosure, visible operational status and short paths from concept to runnable example. EAI work uses its own copy, diagrams, colors and information model. See `docs/interface-notes.md` for the references and translation choices.
+- The local workbench is not a production multi-user authentication or database service. Full runtime schema enforcement, pack authoring UI and independent end-to-end semantic evidence verification remain incomplete.
+- Local workers, scheduled catalogue builds and autonomous candidate generation are distinct execution paths. They do not form a generally available self-organising production worker pool.
+- The operations journal is hash-chained but does not have the evidence ledger's separate signed witness. Model-generated tests can share semantic mistakes, and a passing test does not grant authority.
+- Synthetic benchmarks and the experimental atom-versus-whole comparison do not establish real-world benefit. See [interface notes](docs/interface-notes.md) for the documented design references.

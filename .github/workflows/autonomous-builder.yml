@@ -28,6 +28,10 @@ on:
       - 'packages/operations/src/factory-*.ts'
       - 'scripts/factory-round.ts'
       - 'tests/factory-round.test.ts'
+      - 'technical-knowledge/**'
+      - 'packages/operations/src/technical-knowledge.ts'
+      - 'scripts/technical-knowledge.ts'
+      - 'tests/technical-knowledge.test.ts'
   schedule:
     # Hourly scheduling; GitHub may delay or skip runs. The existing per-day limits and switch remain in force.
     - cron: '47 * * * *'
