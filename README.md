@@ -14,6 +14,13 @@ EAI work is an evidence-first workbench. AI may propose an answer, flag a proble
 
 This overview describes what is in this checkout. It is not a live deployment or worker count.
 
+### How EAIwork develops its own worker catalogue
+
+Every hour, GitHub Actions starts the catalogue factory on main (minute 23 UTC; scheduling may be delayed). The factory restores the last independently reviewed shelf, verifies the exact candidate code and contracts, and runs existing reviewed workers on the next local build plan. Dependencies control eligibility; the resource planner selects within the budget. A separate job verifies the new candidate and its fixtures, retaining the original certificates. A successful scheduled round automatically stages missing packages and the regenerated README into a durable candidate branch and draft PR, if repository policy permits. The next round reuses verified prior packages for internal planning without waiting for production admission. No model-generated proposal or uploaded code is executed; every executable recipe and test is pinned in the checkout. Main and production release remain a separate decision.
+
+Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml) · [automatic candidate staging](.github/workflows/catalogue-candidate-pr.yml) · [README maintenance](.github/workflows/readme-sync.yml). Each round records input/output, worker-source and receipt hashes, selection, blocked dependencies, build result and independent review. An empty round explicitly reports no new implementation; an unavailable prior shelf or failed check stops the chain.
+
+
 | Part | What it does | Evidence |
 | --- | --- | --- |
 | GitHub account intake | Finds visible repositories and reports skipped or unavailable checks. | [Code](packages/operations/src/account-intake.ts) · [Tests](tests/account-intake.test.ts) |
@@ -26,10 +33,13 @@ This overview describes what is in this checkout. It is not a live deployment or
 | Twice-daily GitHub pilot | Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | Catalogue candidate recovery | Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint. | [Code](packages/operations/src/catalogue-builder.ts) · [Tests](tests/catalogue-builder.test.ts) |
 | Candidate factory and supervisors | Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
-| New-role proposal pair | The local model drafts a build proposal and a blind test brief for a missing role; new proposals are not executed. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
+| Catalogue role factory | Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains. | [Code](.github/workflows/catalogue-role-factory.yml) · [Tests](tests/catalogue-role-factory.test.ts) |
+| New-role proposal pair | The local model drafts an existing gap assignment and separate novel-role proposal. Both remain inert until reviewed code and independent fixtures are approved. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 5 roles have reviewed candidate recipes. Neither number counts active workers.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
+
+The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
 **Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
 A full live scan across private and public repositories is not established by this overview.
@@ -106,6 +116,22 @@ The core package has no network access. The server owns actor identity, event id
 
 <!-- eaiwork:generated-architecture:start -->
 ## Architecture and worker map
+
+The first diagram is the implemented catalogue factory path; the organisation below is the target architecture. A successful scheduled run is still required to establish actual operation.
+
+```mermaid
+flowchart LR
+  TICK["Hour :23 UTC"] --> SHELF["Verify earlier shelf"]
+  SHELF --> PLAN_LOOP["Existing roles: plan and select"]
+  PLAN_LOOP --> BUILD_LOOP["Build one reviewed missing role"]
+  BUILD_LOOP --> REVIEW_LOOP["Separate exact-code review"]
+  REVIEW_LOOP --> ARCHIVE["Candidate branch and draft PR"]
+  REVIEW_LOOP --> NEXT_LOOP["Verified shelf for next round"]
+  NEXT_LOOP --> SHELF
+  ARCHIVE --> GATE["Separate main and release approval"]
+```
+
+**Stored current factory roles:** [consistency-checker](evidence/catalogue-role-factory/consistency-checker/), [resource-planner](evidence/catalogue-role-factory/resource-planner/), [risk-planner](evidence/catalogue-role-factory/risk-planner/).
 
 This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.
 
@@ -223,66 +249,68 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 </details>
 
 <details>
-<summary>All catalogue roles, grouped by phase</summary>
+<summary>All catalogue roles, grouped by phase, with checkout status</summary>
 
-| Phase | Catalogue role | Task type |
-| --- | --- | --- |
-| plannen | Hoofdplanner | `mission-plan` |
-| plannen | Faseplanner | `phase-plan` |
-| plannen | Taakontleder | `task-decompose` |
-| plannen | Afhankelijkheidsplanner | `dependency-map` |
-| plannen | Capaciteitsplanner | `capacity-plan` |
-| plannen | Risicoplanner | `risk-plan` |
-| plannen | Herplanner | `mission-replan` |
-| plannen | Doelbeoordelaar | `goal-review` |
-| plannen | Fase-integrator | `phase-integrate` |
-| zoeken | WebSearch | `web-search` |
-| zoeken | Onderzoekszoeker | `research-search` |
-| zoeken | Kennisbankzoeker | `knowledge-search` |
-| zoeken | RepoSearch | `repo-search` |
-| zoeken | Documentatiezoeker | `docs-search` |
-| zoeken | Wetgevingszoeker | `legal-search` |
-| zoeken | Bronversiebeheer | `source-version` |
-| zoeken | Bronontdubbelaar | `source-dedupe` |
-| zoeken | Bronselectie | `source-rank` |
-| analyseren | Documentextractie | `document-extract` |
-| analyseren | Beweringenextractie | `claim-extract` |
-| analyseren | Bronkoppeling | `evidence-map` |
-| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` |
-| analyseren | Onderzoeksmethode | `method-review` |
-| analyseren | Statistische analyse | `stats-analyze` |
-| analyseren | Juridische analyse | `legal-analyze` |
-| analyseren | Datakwaliteit | `data-quality` |
-| analyseren | Eisenanalyse | `requirements-analyze` |
-| analyseren | Architectuuranalyse | `architecture-analyze` |
-| uitvoeren | API-integratie | `api-integrate` |
-| uitvoeren | Webcontent | `content-write` |
-| uitvoeren | TypeScript | `typescript-code` |
-| uitvoeren | Python | `python-code` |
-| uitvoeren | SQL | `sql-code` |
-| uitvoeren | HTML/CSS | `html-css` |
-| uitvoeren | Documenten | `document-produce` |
-| uitvoeren | Spreadsheet | `spreadsheet-process` |
-| uitvoeren | Testschrijver | `test-author` |
-| uitvoeren | Codeherstel | `code-refactor` |
-| uitvoeren | Hergebruik | `repo-reuse` |
-| uitvoeren | Worker Builder | `worker-assemble` |
-| uitvoeren | Repair Worker | `worker-repair` |
-| uitvoeren | Resultaatopmaak | `artifact-format` |
-| controleren | Citaatcontrole | `citation-check` |
-| controleren | Inhoudelijke broncontrole | `semantic-check` |
-| controleren | Schemavalidatie | `schema-check` |
-| controleren | Unit-testuitvoering | `unit-test` |
-| controleren | Beveiligingscontrole | `security-review` |
-| controleren | Licentiecontrole | `license-review` |
-| controleren | Toegankelijkheid | `accessibility-check` |
-| controleren | Regressiecontrole | `regression-check` |
-| controleren | Kwaliteitsmeting | `quality-measure` |
-| samenvoegen | Resultatenintegratie | `result-integrate` |
-| samenvoegen | Samenhangscontrole | `consistency-check` |
-| samenvoegen | Bronverantwoording | `provenance-report` |
-| samenvoegen | Oplevercontrole | `delivery-check` |
-| samenvoegen | Overdrachtsnotitie | `handoff-write` |
+Stored does not mean active. A reviewed recipe without a stored package is not counted as code. Earlier trial supervisors: [mission planner](evidence/legacy-catalogue-shelf/control/candidate-mission-planner/), [phase dispatcher](evidence/legacy-catalogue-shelf/control/candidate-phase-dispatcher/), [delivery guard](evidence/legacy-catalogue-shelf/control/candidate-delivery-guard/).
+
+| Phase | Catalogue role | Task type | Checkout status |
+| --- | --- | --- | --- |
+| plannen | Hoofdplanner | `mission-plan` | [Linked component](packages/operations/src/planner.ts) |
+| plannen | Faseplanner | `phase-plan` | Reviewed recipe · package pending |
+| plannen | Taakontleder | `task-decompose` | Reviewed recipe · package pending |
+| plannen | Afhankelijkheidsplanner | `dependency-map` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/) |
+| plannen | Capaciteitsplanner | `capacity-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/resource-planner/) |
+| plannen | Risicoplanner | `risk-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/risk-planner/) |
+| plannen | Herplanner | `mission-replan` | [Linked component](packages/operations/src/replan.ts) |
+| plannen | Doelbeoordelaar | `goal-review` | Design · recipe needed |
+| plannen | Fase-integrator | `phase-integrate` | Design · recipe needed |
+| zoeken | WebSearch | `web-search` | Design · recipe needed |
+| zoeken | Onderzoekszoeker | `research-search` | Design · recipe needed |
+| zoeken | Kennisbankzoeker | `knowledge-search` | Design · recipe needed |
+| zoeken | RepoSearch | `repo-search` | [Linked component](packages/operations/src/reposearch.ts) |
+| zoeken | Documentatiezoeker | `docs-search` | Design · recipe needed |
+| zoeken | Wetgevingszoeker | `legal-search` | Design · recipe needed |
+| zoeken | Bronversiebeheer | `source-version` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-versioner/) |
+| zoeken | Bronontdubbelaar | `source-dedupe` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/) |
+| zoeken | Bronselectie | `source-rank` | Design · recipe needed |
+| analyseren | Documentextractie | `document-extract` | Design · recipe needed |
+| analyseren | Beweringenextractie | `claim-extract` | Design · recipe needed |
+| analyseren | Bronkoppeling | `evidence-map` | Design · recipe needed |
+| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` | Design · recipe needed |
+| analyseren | Onderzoeksmethode | `method-review` | Design · recipe needed |
+| analyseren | Statistische analyse | `stats-analyze` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/) |
+| analyseren | Juridische analyse | `legal-analyze` | Design · recipe needed |
+| analyseren | Datakwaliteit | `data-quality` | Design · recipe needed |
+| analyseren | Eisenanalyse | `requirements-analyze` | Design · recipe needed |
+| analyseren | Architectuuranalyse | `architecture-analyze` | Design · recipe needed |
+| uitvoeren | API-integratie | `api-integrate` | Design · recipe needed |
+| uitvoeren | Webcontent | `content-write` | Design · recipe needed |
+| uitvoeren | TypeScript | `typescript-code` | [Linked component](packages/operations/src/code-worker.ts) |
+| uitvoeren | Python | `python-code` | Design · recipe needed |
+| uitvoeren | SQL | `sql-code` | Design · recipe needed |
+| uitvoeren | HTML/CSS | `html-css` | Design · recipe needed |
+| uitvoeren | Documenten | `document-produce` | Design · recipe needed |
+| uitvoeren | Spreadsheet | `spreadsheet-process` | Design · recipe needed |
+| uitvoeren | Testschrijver | `test-author` | Design · recipe needed |
+| uitvoeren | Codeherstel | `code-refactor` | Design · recipe needed |
+| uitvoeren | Hergebruik | `repo-reuse` | Design · recipe needed |
+| uitvoeren | Worker Builder | `worker-assemble` | [Linked component](packages/operations/src/source-worker-builder.ts) |
+| uitvoeren | Repair Worker | `worker-repair` | Design · recipe needed |
+| uitvoeren | Resultaatopmaak | `artifact-format` | Design · recipe needed |
+| controleren | Citaatcontrole | `citation-check` | Design · recipe needed |
+| controleren | Inhoudelijke broncontrole | `semantic-check` | Design · recipe needed |
+| controleren | Schemavalidatie | `schema-check` | Design · recipe needed |
+| controleren | Unit-testuitvoering | `unit-test` | [Linked component](packages/operations/src/docker-project-suite.ts) |
+| controleren | Beveiligingscontrole | `security-review` | Design · recipe needed |
+| controleren | Licentiecontrole | `license-review` | Design · recipe needed |
+| controleren | Toegankelijkheid | `accessibility-check` | Design · recipe needed |
+| controleren | Regressiecontrole | `regression-check` | Design · recipe needed |
+| controleren | Kwaliteitsmeting | `quality-measure` | [Linked component](packages/operations/src/registry.ts) |
+| samenvoegen | Resultatenintegratie | `result-integrate` | Design · recipe needed |
+| samenvoegen | Samenhangscontrole | `consistency-check` | [Stored fixture candidate](evidence/catalogue-role-factory/consistency-checker/) |
+| samenvoegen | Bronverantwoording | `provenance-report` | Reviewed recipe · package pending |
+| samenvoegen | Oplevercontrole | `delivery-check` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/delivery-check/) |
+| samenvoegen | Overdrachtsnotitie | `handoff-write` | Design · recipe needed |
 
 </details>
 
@@ -291,7 +319,9 @@ The architecture section and role list are checked by `npm run readme:check`. Re
 
 ## GitHub worker factory
 
-The [candidate factory](.github/workflows/candidate-factory.yml) checks hourly at minute 37 for a new approved cohort. It builds and tests candidate code and hands certificates to an independent job. The resulting `verified-worker-shelf` artifact groups packages by phase, task and version. The factory uses no production keys and does not activate workers. See [the build and review flow](docs/candidate-factory.md).
+The [legacy candidate factory](.github/workflows/candidate-factory.yml) has two fixed cohorts and reports explicitly when neither produces new code. The [catalogue role factory](.github/workflows/catalogue-role-factory.yml) builds one missing reviewed recipe per round when eligible and passes the exact original package through separate review. The previous reviewed shelf is the input to the next round, not a source of executable uploaded bytes. The factory regenerates the verified recipe locally and logs source hashes and input/output receipts when a prior package actually participates in selection, dependency planning or provenance checks.
+
+On a successful scheduled run the [staging workflow](.github/workflows/catalogue-candidate-pr.yml) independently rechecks the shelf and creates a durable candidate-only branch plus the generated README and a draft PR. It uses no main writes or merging; repository policy may reject the write or PR creation and the run then reports the failure. Storage on a candidate branch is not production admission. Novel roles outside the current catalogue remain proposal-only until their identity, executable recipe and independent fixtures are approved. No-new-implementation, waiting roles and candidate packages are not counted as active workers. See [the build and review flow](docs/candidate-factory.md).
 
 ## Run it locally
 

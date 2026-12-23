@@ -52,6 +52,74 @@ const recipes:Record<string,Recipe>={
       {input:{values:[2.5]},output:{count:1,minimum:2.5,maximum:2.5,mean:2.5}}],
     bad:{values:[1,"2"]},
   },
+  "resource-planner":{
+    input:obj({budget:{type:"integer",minimum:0,maximum:100000},tasks:arr(obj({id,cost:{type:"integer",minimum:1,maximum:100000},priority:{type:"integer",minimum:0,maximum:100}}),100)}),
+    output:obj({selected:arr(id,100),deferred:arr(id,100),remaining:{type:"integer",minimum:0}}),
+    body:
+    '  const r=row(input,["budget","tasks"]);if(!Number.isSafeInteger(r.budget)||r.budget<0||r.budget>100000||!Array.isArray(r.tasks)||r.tasks.length>100)bad();\n'+
+    '  const tasks=r.tasks.map((x:unknown)=>{const a=row(x,["id","cost","priority"]);const k=identifier(a.id);if(!Number.isSafeInteger(a.cost)||a.cost<1||a.cost>100000||!Number.isSafeInteger(a.priority)||a.priority<0||a.priority>100)bad();return {id:k,cost:a.cost,priority:a.priority};});if(new Set(tasks.map((x:any)=>x.id)).size!==tasks.length)bad();\n'+
+    '  tasks.sort((a:any,b:any)=>b.priority-a.priority||(a.id<b.id?-1:a.id>b.id?1:0));const selected:string[]=[],deferred:string[]=[];let remaining=r.budget;for(const t of tasks){if(t.cost<=remaining){selected.push(t.id);remaining-=t.cost;}else deferred.push(t.id);}return {selected,deferred,remaining};',
+    fixtures:[{input:{budget:4,tasks:[{id:"low",cost:1,priority:1},{id:"high",cost:3,priority:9},{id:"too-big",cost:5,priority:10}]},output:{selected:["high","low"],deferred:["too-big"],remaining:0}},
+      {input:{budget:0,tasks:[]},output:{selected:[],deferred:[],remaining:0}},
+      {input:{budget:1,tasks:[{id:"b",cost:1,priority:2},{id:"a",cost:1,priority:2}]},output:{selected:["a"],deferred:["b"],remaining:0}}],
+    bad:{budget:1,tasks:[{id:"bad",cost:-1,priority:0}]},
+  },
+  "consistency-checker":{
+    input:obj({records:arr(obj({key:id,value:{type:"string",maxLength:500},source:id}),100)}),
+    output:obj({conflicts:arr(obj({key:id,values:arr({type:"string",maxLength:500},100),sources:arr(id,100)}),100)}),
+    body:
+    '  const r=row(input,["records"]);if(!Array.isArray(r.records)||r.records.length>100)bad();const values=new Map<string,Map<string,Set<string>>>();\n'+
+    '  for(const entry of r.records){const a=row(entry,["key","value","source"]);const k=identifier(a.key),s=identifier(a.source);if(typeof a.value!=="string"||a.value.length>500)bad();const v=values.get(k)??new Map<string,Set<string>>();const sources=v.get(a.value)??new Set<string>();sources.add(s);v.set(a.value,sources);values.set(k,v);}\n'+
+    '  const conflicts=[];for(const [key,v] of [...values].sort(([a],[b])=>a<b?-1:a>b?1:0)){if(v.size>1)conflicts.push({key,values:[...v.keys()].sort(),sources:[...new Set([...v.values()].flatMap(x=>[...x]))].sort()});}return {conflicts};',
+    fixtures:[{input:{records:[{key:"deadline",value:"day-1",source:"a"},{key:"deadline",value:"day-2",source:"b"}]},output:{conflicts:[{key:"deadline",values:["day-1","day-2"],sources:["a","b"]}]}},
+      {input:{records:[{key:"a",value:"same",source:"a"},{key:"a",value:"same",source:"b"}]},output:{conflicts:[]}},
+      {input:{records:[]},output:{conflicts:[]}}],
+    bad:{records:[{key:"bad",value:1,source:"a"}]},
+  },
+  "risk-planner":{
+    input:obj({actions:arr(obj({id,effect:{enum:["local","external","destructive"]},approved:{type:"boolean"}}),100)}),
+    output:obj({localCandidates:arr(id,100),needsDecision:arr(id,100),blocked:arr(id,100)}),
+    body:
+    '  const a=row(input,["actions"]).actions;if(!Array.isArray(a)||a.length>100)bad();const seen=new Set<string>(),localCandidates:string[]=[],needsDecision:string[]=[],blocked:string[]=[];\n'+
+    '  for(const entry of a){const r=row(entry,["id","effect","approved"]);const k=identifier(r.id);if(seen.has(k)||!["local","external","destructive"].includes(r.effect)||typeof r.approved!=="boolean")bad();seen.add(k);if(r.effect==="destructive"||r.effect==="external"&&!r.approved)blocked.push(k);else if(r.effect==="external")needsDecision.push(k);else localCandidates.push(k);}return {localCandidates,needsDecision,blocked};',
+    fixtures:[{input:{actions:[{id:"local",effect:"local",approved:false},{id:"external",effect:"external",approved:false},{id:"delete",effect:"destructive",approved:true}]},output:{localCandidates:["local"],needsDecision:[],blocked:["external","delete"]}},
+      {input:{actions:[{id:"send",effect:"external",approved:true}]},output:{localCandidates:[],needsDecision:["send"],blocked:[]}},
+      {input:{actions:[]},output:{localCandidates:[],needsDecision:[],blocked:[]}}],
+    bad:{actions:[{id:"x",effect:"unknown",approved:true}]},
+  },
+  "task-decomposer":{
+    input:obj({roles:arr(obj({id,dependsOn:arr(id,20)}),20)}),
+    output:obj({tasks:arr(obj({id,dependsOn:arr(id,20)}),60)}),
+    body:
+    '  const a=row(input,["roles"]).roles;if(!Array.isArray(a)||a.length>20)bad();const seen=new Set<string>();const roles=[];\n'+
+    '  for(const entry of a){const r=row(entry,["id","dependsOn"]),k=identifier(r.id);if(k.length>65||k.includes(":")||seen.has(k)||!Array.isArray(r.dependsOn)||r.dependsOn.length>20)bad();seen.add(k);const d=r.dependsOn.map(identifier);if(new Set(d).size!==d.length)bad();roles.push({id:k,dependsOn:d});}\n'+
+    '  const tasks=[];for(const r of roles){if(r.dependsOn.some(d=>!seen.has(d)))bad();tasks.push({id:r.id+":build",dependsOn:r.dependsOn.map(d=>d+":review")},{id:r.id+":review",dependsOn:[r.id+":build"]});}return {tasks};',
+    fixtures:[{input:{roles:[{id:"b",dependsOn:["a"]},{id:"a",dependsOn:[]}]},output:{tasks:[{id:"b:build",dependsOn:["a:review"]},{id:"b:review",dependsOn:["b:build"]},{id:"a:build",dependsOn:[]},{id:"a:review",dependsOn:["a:build"]}]}},
+      {input:{roles:[]},output:{tasks:[]}},{input:{roles:[{id:"one",dependsOn:[]}]},output:{tasks:[{id:"one:build",dependsOn:[]},{id:"one:review",dependsOn:["one:build"]}]}}],
+    bad:{roles:[{id:"a",dependsOn:["missing"]}]},
+  },
+  "provenance-reporter":{
+    input:obj({required:arr(id,20),receipts:arr(obj({role:id,sourceSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},inputSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},outputSha256:{type:"string",pattern:"^[0-9a-f]{64}$"}}),20)}),
+    output:obj({complete:{type:"boolean"},missing:arr(id,20),recorded:arr(id,20)}),
+    body:
+    '  const r=row(input,["required","receipts"]);if(!Array.isArray(r.required)||!Array.isArray(r.receipts)||r.required.length>20||r.receipts.length>20)bad();const required=r.required.map(identifier);if(new Set(required).size!==required.length)bad();const seen=new Set<string>();\n'+
+    '  for(const entry of r.receipts){const x=row(entry,["role","sourceSha256","inputSha256","outputSha256"]),k=identifier(x.role);if(seen.has(k)||!required.includes(k)||[x.sourceSha256,x.inputSha256,x.outputSha256].some(v=>typeof v!=="string"||! /^[0-9a-f]{64}$/.test(v)))bad();seen.add(k);}const missing=required.filter(k=>!seen.has(k));return {complete:missing.length===0,missing,recorded:required.filter(k=>seen.has(k))};',
+    fixtures:[{input:{required:["a"],receipts:[{role:"a",sourceSha256:"a".repeat(64),inputSha256:"b".repeat(64),outputSha256:"c".repeat(64)}]},output:{complete:true,missing:[],recorded:["a"]}},
+      {input:{required:["a"],receipts:[]},output:{complete:false,missing:["a"],recorded:[]}},{input:{required:[],receipts:[]},output:{complete:true,missing:[],recorded:[]}}],
+    bad:{required:["a"],receipts:[{role:"a",sourceSha256:"bad",inputSha256:"b".repeat(64),outputSha256:"c".repeat(64)}]},
+  },
+  "phase-planner":{
+    input:obj({tasks:arr(obj({id,dependsOn:arr(id,100)}),100)}),
+    output:obj({phases:arr(arr(id,100),100),blocked:arr(id,100)}),
+    body:
+    '  const a=row(input,["tasks"]).tasks;if(!Array.isArray(a)||a.length>100)bad();const graph=new Map<string,string[]>();\n'+
+    '  for(const entry of a){const r=row(entry,["id","dependsOn"]),k=identifier(r.id);if(graph.has(k)||!Array.isArray(r.dependsOn)||r.dependsOn.length>100)bad();const deps=r.dependsOn.map(identifier);if(new Set(deps).size!==deps.length)bad();graph.set(k,deps);}for(const deps of graph.values())if(deps.some(d=>!graph.has(d)))bad();\n'+
+    '  const phases:string[][]=[],done=new Set<string>(),pending=new Set(graph.keys());while(pending.size){const phase=[...pending].filter(k=>graph.get(k)!.every(d=>done.has(d))).sort();if(!phase.length)break;phases.push(phase);for(const k of phase){done.add(k);pending.delete(k);}}return {phases,blocked:[...pending].sort()};',
+    fixtures:[{input:{tasks:[{id:"c",dependsOn:["a","b"]},{id:"b",dependsOn:[]},{id:"a",dependsOn:[]}]},output:{phases:[["a","b"],["c"]],blocked:[]}},
+      {input:{tasks:[{id:"a",dependsOn:[]},{id:"b",dependsOn:["c"]},{id:"c",dependsOn:["b"]},{id:"d",dependsOn:["b"]}]},output:{phases:[["a"]],blocked:["b","c","d"]}},
+      {input:{tasks:[]},output:{phases:[],blocked:[]}}],
+    bad:{tasks:[{id:"a",dependsOn:["missing"]}]},
+  },
 };
 
 // Trusted catalogue specifications are composed at build time from reviewed pure operations.
@@ -85,6 +153,7 @@ const composable:Readonly<Record<string,Recipe>>=Object.freeze({
     bad:{required:["a","a"],delivered:["a"]},
   }),
 });
+export const legacyCatalogueRecipeIds=()=>["dependency-mapper","source-deduplicator","statistics-analyzer","source-versioner","delivery-check"];
 const expandable=(role:string)=>Object.hasOwn(composable,role);
 const recipeFor=(role:string)=>expandable(role)?composable[role]:recipes[role];
 
@@ -164,15 +233,15 @@ export async function reconcileCatalogueWorkers(previous:string,next:string,issu
   const holdPath=join(source,"holds.json");
   const priorHolds=old?await regularRead(holdPath,4096).catch(e=>{if(isMissing(e))return null;throw e;}):null;
   const stored:unknown=priorHolds?JSON.parse(priorHolds.toString("utf8")):[];
-  if(!Array.isArray(stored)||stored.length>catalogueRecipeIds().length||
-    !stored.every(x=>typeof x==="string"&&hasCatalogueRecipe(x))||new Set(stored).size!==stored.length)
+  if(!Array.isArray(stored)||stored.length>legacyCatalogueRecipeIds().length||
+    !stored.every(x=>typeof x==="string"&&legacyCatalogueRecipeIds().includes(x))||new Set(stored).size!==stored.length)
     throw new Error("invalid catalogue hold list");
   const holds=new Set<string>(stored);
   const rows:{role:string;status:"built"|"verified"|"held"|"queued";reason?:string}[]=[];
   let newBuilds=0;
   const queued:string[]=[];
   await mkdir(target,{mode:0o700});
-  for(const role of catalogueRecipeIds()){
+  for(const role of legacyCatalogueRecipeIds()){
     if(holds.has(role)){rows.push({role,status:"held",reason:"previous-hold"});continue}
     const from=join(source,role), to=join(target,role);
     const present=await lstat(from).catch(e=>{if(isMissing(e))return null;throw e;});

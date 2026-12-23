@@ -49,6 +49,7 @@ jobs:
       - name: Pull actual coding model
         run: ollama pull qwen2.5-coder:3b
       - name: Prewarm the real coding model with a bounded request
+        id: prewarm
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --max-time 180 \
@@ -77,14 +78,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/catalogue-proposal"
-          node --input-type=module -e 'import {proposeCatalogueSpecification} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeCatalogueSpecification(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-proposal/proposal.json"
-          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-proposal/proposal.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Nieuwe catalogusopdracht\nRol: "+r.assignment.role+"\n\nBuilder- en testvoorstel opgeslagen. Niets uitgevoerd of vrijgegeven.\n");'
+          node scripts/catalogue-proposal.ts assignment "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-proposal/proposal.json"
       - name: Bewaar uitsluitend het voorstel voor de volgende beoordeling
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: catalogue-proposal
           path: ${{ runner.temp }}/catalogue-proposal/proposal.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Propose a small novel catalogue role seed (not executable)
+        if: always() && steps.prewarm.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        id: novel-seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/catalogue-proposal.ts seed "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
+      - name: Preserve the valid seed even if detail generation later fails
+        if: always() && steps.novel-seed.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-new-role-seed
+          path: ${{ runner.temp }}/catalogue-new-role-seed/seed.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Elaborate the seed into an inert role proposal
+        if: always() && steps.novel-seed.outputs.valid == 'true'
+        id: novel-role
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/catalogue-proposal.ts detail "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
+      - name: Preserve the inert novel-role proposal separately
+        if: always() && steps.novel-role.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-new-role-proposal
+          path: ${{ runner.temp }}/catalogue-new-role-proposal/proposal.json
           if-no-files-found: error
           retention-days: 7

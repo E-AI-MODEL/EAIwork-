@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "7c57441cef9bcabad0242f92fe2b5edec6242fed6e2ed868defcc51634202861",
+    "subject": {
+      "workerId": "resource-planner",
+      "version": "0.1.0",
+      "sourceSha256": "d050af4ca7c8c919ab2df6b945500aba8a53143a99ecf0aacd59de33e9c4ba47",
+      "contractSha256": "b29c6ca901cb8c22807e8547ff7db40a3743f8f51346500646fae3d9f008ae1d",
+      "suite": "catalogue-resource-planner-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "MaZFrkDA8NS8qzxy0QN14PJybJ6nomqPF1iZVuzktathxgBiwlKGuNDaAnPBru5eTQ/MwyLnNtlroNibIOPFDA=="
+}

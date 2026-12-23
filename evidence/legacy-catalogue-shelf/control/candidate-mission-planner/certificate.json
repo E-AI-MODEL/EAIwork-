@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "github-candidate-fixtures",
+    "keyId": "32e9800e5aca415d1e612b2525ca8c9538cba83d5c7f056edfa6f67fcba84629",
+    "subject": {
+      "workerId": "candidate-mission-planner",
+      "version": "0.1.0",
+      "sourceSha256": "ae7045a96be6535ce82b4783ca9a4eda7578da9b0deb1fea3631b194b017ac0a",
+      "contractSha256": "70e70f4d0c60db9d960c35464c3926202c1722aec6872dc6e49c91c382e3f078",
+      "suite": "candidate-hierarchy-fixtures-v1",
+      "passed": 3,
+      "total": 3
+    }
+  },
+  "signature": "WHVQOk/OsUK6ZYuK5ilH+06FtM9yxhAPoGzpjJI1mCVHqvJd6Oo4jpGU4IqFoY6dL2ZyAq4HA5S29PfNbIkbDA=="
+}

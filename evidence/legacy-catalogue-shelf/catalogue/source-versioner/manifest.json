@@ -1,0 +1,12 @@
+{
+  "role": "source-versioner",
+  "version": "0.1.0",
+  "sourceSha256": "9a99c931ef4a5f41ba9432bb1d26c718d86ad3358fe9e179dae8ec0d8dae6ae0",
+  "suite": "catalogue-source-versioner-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}
