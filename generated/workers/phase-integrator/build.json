@@ -1,0 +1,25 @@
+{
+  "format": "eaiwork-autonomous-build-v1",
+  "role": "phase-integrator",
+  "contractSha256": "a5e232089f21a5ff8f02999ecc5d15bc0ab666a8d382199af2263489e3037108",
+  "casesSha256": "41df53b789b592e69cc7cf8fe8e3c6b8f7943fdd232c24ef93c86c4bf74c5e41",
+  "sourceSha256": "e2e221a4f03959c581567b1aacf3702154cb7a7cd1dd1d0a4d6e2f2acd91487e",
+  "writer": {
+    "name": "qwen2.5-coder:3b",
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+  },
+  "tester": {
+    "name": "gemma3:4b",
+    "digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7"
+  },
+  "caseAttempts": [
+    "passed"
+  ],
+  "codeAttempts": [
+    "passed"
+  ],
+  "outcome": "candidate-tested",
+  "reason": null,
+  "admitted": false,
+  "requestedPermissions": []
+}

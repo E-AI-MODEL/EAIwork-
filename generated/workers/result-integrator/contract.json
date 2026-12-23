@@ -1,0 +1,118 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "result-integrator",
+  "taskKind": "result-integrate",
+  "purpose": "Sort parts by position from low to high and join their texts with one space. Parts with equal position keep their input order. Also report the number of parts",
+  "input": {
+    "type": "object",
+    "properties": {
+      "parts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "integer",
+              "min": 0,
+              "max": 1000
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        },
+        "maxItems": 20
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "parts": {
+        "type": "integer",
+        "min": 0,
+        "max": 1000
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 2000
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "parts": [
+          {
+            "position": 2,
+            "text": "b"
+          },
+          {
+            "position": 1,
+            "text": "a"
+          }
+        ]
+      },
+      "output": {
+        "text": "a b",
+        "parts": 2
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "parts": []
+      },
+      "output": {
+        "text": "",
+        "parts": 0
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "parts": [
+          {
+            "position": 1,
+            "text": "x"
+          },
+          {
+            "position": 1,
+            "text": "a"
+          }
+        ]
+      },
+      "output": {
+        "text": "x a",
+        "parts": 2
+      }
+    },
+    {
+      "name": "example 4",
+      "input": {
+        "parts": [
+          {
+            "position": 10,
+            "text": "c"
+          },
+          {
+            "position": 9,
+            "text": "b"
+          },
+          {
+            "position": 1,
+            "text": "a"
+          }
+        ]
+      },
+      "output": {
+        "text": "a b c",
+        "parts": 3
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}
