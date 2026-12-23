@@ -72,7 +72,7 @@ jobs:
             sleep 2
           done
           ollama pull qwen2.5-coder:3b
-          ollama pull llama3.2:3b
+          ollama pull gemma3:4b
       - name: Build one worker (a refused build is a valid result)
         env:
           MODE: ${{ matrix.mode }}

@@ -118,6 +118,16 @@ export function generateInputs(contract:BuildContract,count=12):unknown[]{
   }
   return inputs;
 }
+/** What kind of wrong, in fixed words, so a run can be diagnosed without publishing generated text. */
+export function faultKinds(contract:BuildContract,verdict:Verdict):string{
+  const count:Record<string,number>={};
+  for(const i of verdict.wrong){
+    const o=verdict.observations[i];
+    const kind=o.kind==="crashed"?"crash":o.kind==="refused"?"needless-refusal":shapeProblem(contract.output,o.value)?"wrong-shape":"wrong-value";
+    count[kind]=(count[kind]??0)+1;
+  }
+  return Object.entries(count).sort().map(([k,n])=>k+"-"+n).join(",");
+}
 const brief=(v:unknown)=>JSON.stringify(v).slice(0,400);
 /** Exact feedback for the contract's own examples; only a count for the tester's cases. */
 export function feedback(verdict:Verdict,cases:readonly Case[],open:number):string{
@@ -152,7 +162,7 @@ async function write(author:Author,contract:BuildContract,cases:Case[],open:numb
     }
     hint=HINTS[verdict.reason??""]??feedback(verdict,cases,open);
     // Log the fixed reason, not generated values.
-    log.push(verdict.reason==="wrong-answer"?"wrong-answer:"+verdict.wrong.length+"-of-"+cases.length:verdict.reason!);
+    log.push(verdict.reason==="wrong-answer"?"wrong-answer:"+verdict.wrong.length+"-of-"+cases.length+":"+faultKinds(contract,verdict):verdict.reason!);
   }
   return null;
 }

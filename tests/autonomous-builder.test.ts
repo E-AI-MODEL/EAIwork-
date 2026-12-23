@@ -31,7 +31,7 @@ test("a new role without a recipe becomes a tested candidate, never an admitted 
 test("the writer never sees the tester's cases, even after failing them",async()=>{
   const log:string[]=[];
   const b=await buildCandidate({contract,writer:author("w",[code(table),code(good)],log),tester:author("t",[code(second)]),run:inProcess});
-  assert.match(b.record.codeAttempts[0],/^wrong-answer:\d+-of-\d+$/);assert.equal(b.record.codeAttempts[1],"passed");
+  assert.match(b.record.codeAttempts[0],/^wrong-answer:\d+-of-\d+:wrong-value-\d+$/);assert.equal(b.record.codeAttempts[1],"passed");
   assert.match(log[1],/all examples pass, but \d+ other cases do not/);
   for(const c of b.cases!)assert.ok(!log[1].includes(canonical(c.input)));
 });

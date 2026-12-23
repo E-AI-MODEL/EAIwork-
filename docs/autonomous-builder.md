@@ -20,7 +20,7 @@ Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inho
 `packages/operations/src/autonomous-builder.ts` bouwt één worker met twee lokale modellen uit verschillende families:
 
 - **De schrijver** (`qwen2.5-coder:3b`) ziet het contract en schrijft één JavaScript-functie.
-- **De tester** (`llama3.2:3b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
+- **De tester** (`gemma3:4b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
 
 Een vast programma maakt twaalf nieuwe invoeren. De versie van de tester beantwoordt die, en de code van de schrijver moet dezelfde antwoorden geven. Geen van beide modellen hoeft dus uit het hoofd te rekenen. De antwoorden worden als gegevens bewaard, niet als testprogramma.
 
