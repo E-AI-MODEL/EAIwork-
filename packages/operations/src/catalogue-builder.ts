@@ -87,6 +87,18 @@ const recipes:Record<string,Recipe>={
       {input:{actions:[]},output:{localCandidates:[],needsDecision:[],blocked:[]}}],
     bad:{actions:[{id:"x",effect:"unknown",approved:true}]},
   },
+  "phase-planner":{
+    input:obj({tasks:arr(obj({id,dependsOn:arr(id,100)}),100)}),
+    output:obj({phases:arr(arr(id,100),100),blocked:arr(id,100)}),
+    body:
+    '  const a=row(input,["tasks"]).tasks;if(!Array.isArray(a)||a.length>100)bad();const graph=new Map<string,string[]>();\n'+
+    '  for(const entry of a){const r=row(entry,["id","dependsOn"]),k=identifier(r.id);if(graph.has(k)||!Array.isArray(r.dependsOn)||r.dependsOn.length>100)bad();const deps=r.dependsOn.map(identifier);if(new Set(deps).size!==deps.length)bad();graph.set(k,deps);}for(const deps of graph.values())if(deps.some(d=>!graph.has(d)))bad();\n'+
+    '  const phases:string[][]=[],done=new Set<string>(),pending=new Set(graph.keys());while(pending.size){const phase=[...pending].filter(k=>graph.get(k)!.every(d=>done.has(d))).sort();if(!phase.length)break;phases.push(phase);for(const k of phase){done.add(k);pending.delete(k);}}return {phases,blocked:[...pending].sort()};',
+    fixtures:[{input:{tasks:[{id:"c",dependsOn:["a","b"]},{id:"b",dependsOn:[]},{id:"a",dependsOn:[]}]},output:{phases:[["a","b"],["c"]],blocked:[]}},
+      {input:{tasks:[{id:"a",dependsOn:[]},{id:"b",dependsOn:["c"]},{id:"c",dependsOn:["b"]},{id:"d",dependsOn:["b"]}]},output:{phases:[["a"]],blocked:["b","c","d"]}},
+      {input:{tasks:[]},output:{phases:[],blocked:[]}}],
+    bad:{tasks:[{id:"a",dependsOn:["missing"]}]},
+  },
 };
 
 // Trusted catalogue specifications are composed at build time from reviewed pure operations.
