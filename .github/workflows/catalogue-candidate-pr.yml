@@ -37,5 +37,12 @@ jobs:
       - name: Validate run identity, review exact shelf and stage only candidate files
         env:
           GH_TOKEN: ${{ github.token }}
+          STAGING_RECEIPT: ${{ runner.temp }}/catalogue-staging-receipt.json
           RUN_ID: ${{ github.event.workflow_run.id || inputs.reviewed_run_id }}
         run: bash scripts/stage-catalogue-candidate-pr.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-staging-receipt
+          path: ${{ runner.temp }}/catalogue-staging-receipt.json
+          if-no-files-found: error
+          retention-days: 90
