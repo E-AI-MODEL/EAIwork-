@@ -6,6 +6,7 @@ import {BuildContractError,canonical,parseBuildContract,type BuildContract} from
 import {autonomousAssignments,buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
 import {draftContractInSteps} from "../packages/operations/src/contract-drafter.ts";
 import {seedContracts} from "../packages/operations/src/seed-contracts.ts";
+import {loadKnowledge,taskKnowledge,knowledgeAware} from "../packages/operations/src/technical-knowledge.ts";
 import {LOCAL_MODELS,localAuthor} from "../packages/operations/src/local-model.ts";
 
 /** Written by hand, without a worker recipe. It tests the writer apart from the contract drafter. */
@@ -24,20 +25,28 @@ await mkdir(out,{mode:0o700});
 const save=(name:string,value:string)=>writeFile(join(out,name),value,{flag:"wx"});
 const writer=await localAuthor(LOCAL_MODELS.writer,Number(round)),tester=await localAuthor(LOCAL_MODELS.tester,Number(round));
 const summary:Record<string,unknown>={mode,round:Number(round)};
+// The checked-in index is verified against the Markdown before any context reaches a model.
+const knowledge=loadKnowledge();
+let assignmentForKnowledge: {role:string;taskKind:string;purpose:string}|undefined;
 let contract:BuildContract|null=null;
 if(mode==="calibration")contract=calibration();
 else if(mode==="seed"){contract=seedContracts().find(c=>c.role===role)??null;if(!contract)throw new Error("unknown seed role");}
 else{
-  const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
+  const open=autonomousAssignments(),assignment=open.find(a=>a.role===role)??open[(Number(round)-1)%open.length];
+  assignmentForKnowledge=assignment;
+  const context=taskKnowledge(knowledge,assignment,"contract");
+  summary.contractKnowledge=context;
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
   const drafter=await localAuthor(LOCAL_MODELS.drafter,Number(round));
   summary.drafter={name:drafter.name,digest:drafter.digest};
-  try{const drafted=await draftContractInSteps(assignment,drafter.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
+  try{const drafted=await draftContractInSteps(assignment,knowledgeAware(drafter.ask,context,true));contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
   catch(e){if(!(e instanceof BuildContractError))throw e;Object.assign(summary,{outcome:"refused",reason:"contract:"+e.issue});}
 }
 if(contract){
   await save("contract.json",JSON.stringify(contract,null,2)+"\n");
-  const {record,source,cases}=await buildCandidate({contract,writer,tester});
+  const context=taskKnowledge(knowledge,assignmentForKnowledge??{role:contract.role,taskKind:contract.taskKind,purpose:contract.purpose},"build");
+  summary.buildKnowledge=context;
+  const {record,source,cases}=await buildCandidate({contract,writer:{...writer,ask:knowledgeAware(writer.ask,context)},tester});
   await save("build.json",JSON.stringify(record,null,2)+"\n");
   if(cases)await save("cases.json",canonical(cases)+"\n");
   if(source)await save("worker.js",source);

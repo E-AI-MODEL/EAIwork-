@@ -2,6 +2,8 @@
 
 ## Nog niet uitgebracht
 
+- **Kennisgeheugen, Engelse README en een ronde per uur.** De bouwer krijgt korte notities met bron en hash mee; de tweede schrijver krijgt ze niet. GitHub probeert elk uur een ronde. De grenzen per dag blijven gelijk.
+- **De fabriek werkt met haar eigen workers.** Toegelaten workers helpen kiezen wat er gebouwd wordt en controleren de builds. Elk antwoord wordt nagerekend en krijgt een ontvangstbewijs. README en organogram komen uit dezelfde gegevens. Zie voorstel 0003.
 - **Zelfstandige kringloop.** EAIwork bewaart gekeurde workers op een eigen branch, controleert ze elke ronde, bouwt kapotte opnieuw en brengt een geteste set hoogstens één keer per dag naar `main`. Uit tot `AUTONOMY_ENABLED` op `true` staat. Grenzen: voorstel 0002.
 - **Eerste zetje voor zelfstandig bouwen.** Zes startcontracten met de hand, contracten van een model in drie stappen, testinvoer die fouten beter opspoort en een poort die ook fouten in korte code inbouwt.
 - **Autonomiepoort in proefstand.** Een vaste controle zonder taalmodel beoordeelt gebouwde workers en moet 40 vastgelegde foute kandidaten blijven weigeren. De poort mergt nog niets.
