@@ -45,8 +45,9 @@ else{
 if(contract){
   await save("contract.json",JSON.stringify(contract,null,2)+"\n");
   const context=taskKnowledge(knowledge,assignmentForKnowledge??{role:contract.role,taskKind:contract.taskKind,purpose:contract.purpose},"build");
-  summary.buildKnowledge=context;
-  const {record,source,cases}=await buildCandidate({contract,writer:{...writer,ask:knowledgeAware(writer.ask,context)},tester});
+  // Recorded, not given to the writer: in a measurement an unrelated note broke a build that otherwise passes (proposal 0004).
+  summary.buildKnowledge={...context,givenToWriter:false};
+  const {record,source,cases}=await buildCandidate({contract,writer,tester});
   await save("build.json",JSON.stringify(record,null,2)+"\n");
   if(cases)await save("cases.json",canonical(cases)+"\n");
   if(source)await save("worker.js",source);

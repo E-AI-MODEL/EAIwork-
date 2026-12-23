@@ -5,12 +5,14 @@
 ## Problem
 
 1. No new worker passed in the seven rounds after the first. The tester model (`gemma3:4b`) returned the same wrong code after every hint, so most builds stopped before the writer started.
-2. `main` followed the worker branch only when the set of workers changed. Its README kept saying "not used yet" about workers in daily use.
+2. The first real round with larger models still failed: the writer was also given technical notes, here about ranking search results, and then left out a condition.
+3. `main` followed the worker branch only when the set of workers changed. Its README kept saying "not used yet" about workers in daily use.
 
 ## Proposal
 
 1. Writer `qwen2.5-coder:7b` (already pinned as the contract drafter) and tester `gemma3:12b`. Still two families, local, free and pinned by full digest. A retry shows an author its own previous code and which output field was wrong, for the contract's open examples only. Neither author sees the other's code, and the writer still hears only how many hidden cases failed.
-2. The daily promotion also runs when a catalogue role changes status. A longer list of receipts alone is still no reason.
+2. The code writer no longer receives the technical notes. They are still looked up and recorded, and the contract drafter still gets them.
+3. The daily promotion also runs when a catalogue role changes status. A longer list of receipts alone is still no reason.
 
 Unchanged: the gate and its refused set, three attempts, three repairs, three new workers and one promotion a day, permissions and the switch.
 
@@ -25,6 +27,13 @@ Measured on GitHub Actions on 2026-12-23, from branch `trial/tester-measurement`
 | 3b / 12b, 7 contracts | as before | 9 of 21 | 0 | 51424606440 |
 | 7b / 12b, 10 contracts | as before | 23 of 30 | 0 | 51426454728 |
 | **7b / 12b, 10 contracts** | **own code, wrong field** | **26 of 30** | **0** | 51429524673 |
+
+Notes for the writer, same models and feedback, five rounds each (run 51437478223):
+
+| Contract | With notes | Without |
+| --- | --- | --- |
+| requirements-analyst | 0 of 5 | 5 of 5 |
+| h-unknown-links | 4 of 5 | 5 of 5 |
 
 Two other ideas did not do better and were left out: asking for steps first (tried with the small models only) and adding general code building blocks (23 of 28 with the large models). `kim-2025`: models can share errors, so agreement of two models stays a test and not proof.
 
