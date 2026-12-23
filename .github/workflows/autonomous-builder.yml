@@ -86,6 +86,8 @@ jobs:
           set -euo pipefail
           node scripts/autonomous-build.ts "$MODE" "$ROUND" "$RUNNER_TEMP/build"
           { echo "## $MODE"; echo '```json'; cat "$RUNNER_TEMP/build/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # A green check only means the run finished, so show the outcome itself. Fixed codes, no generated text.
+          echo "::notice title=Build $MODE::$(jq -c '{role,outcome,reason,contractAttempts,caseAttempts,codeAttempts}' "$RUNNER_TEMP/build/summary.json")"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: autonomous-build-${{ matrix.mode }}
