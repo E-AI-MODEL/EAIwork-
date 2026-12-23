@@ -14,3 +14,20 @@ EAIwork gaat nieuwe workers zelf bouwen, keuren en herstellen. Een model mag voo
 Onvolledige, tegenstrijdige en dubbele contracten worden geweigerd. Een rol die bijvoorbeeld webtoegang nodig heeft, wordt ook geweigerd: een rekenworker kan dat werk niet doen. Een model krijgt na een weigering alleen een vaste foutcode terug en heeft drie pogingen.
 
 Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inhoudelijk kloppen.
+
+## Codeschrijver
+
+`packages/operations/src/autonomous-builder.ts` bouwt één worker met twee lokale modellen uit verschillende families:
+
+- **De schrijver** (`qwen2.5-coder:3b`) ziet het contract en schrijft één JavaScript-functie.
+- **De tester** (`gemma3:4b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
+
+Een vast programma maakt twaalf nieuwe invoeren. De versie van de tester beantwoordt die, en de code van de schrijver moet dezelfde antwoorden geven. Geen van beide modellen hoeft dus uit het hoofd te rekenen. De antwoorden worden als gegevens bewaard, niet als testprogramma.
+
+De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gevallen van de tester hoort hij alleen het aantal, anders kan hij de antwoorden overnemen. Na drie mislukte pogingen blijft de rol ongebouwd.
+
+`isolated-candidate.ts` draait de code in een container zonder netwerk, schrijfrechten of omgevingsvariabelen van de host. De container krijgt alleen invoer. De verwachte antwoorden blijven erbuiten, dus code kan geen geslaagde test voorspiegelen. Alles wordt twee keer gevraagd, in omgekeerde volgorde, zodat geheugen of toeval zichtbaar wordt.
+
+De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol en voor één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
+
+**Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Twee modelfamilies maken dat minder waarschijnlijk, niet onmogelijk.

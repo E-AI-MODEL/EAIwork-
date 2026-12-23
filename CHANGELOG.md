@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **Codeschrijver voor onbekende rollen.** Eén lokaal model schrijft de code, een ander een eigen versie; op nieuwe invoer moeten ze hetzelfde antwoorden. De code draait in een container die de verwachte antwoorden niet kent. Het resultaat is alleen een artifact.
 - **Startgids en rustiger beginscherm.** `docs/START-HIER.md` legt drie manieren van starten uit. Het lokale beginscherm toont eerst wat je kunt doen; de uitgebreide overzichten staan ingeklapt.
 - **Strikt bouwcontract.** Een rolvoorstel wordt een gesloten contract met vormen, voorbeelden en foutgevallen, of het wordt geweigerd met een vaste reden. Zie `docs/autonomous-builder.md`.
 - **Een geweigerde start laat een spoor na.** Weigert EAIwork een taak of een automatische uitvoering, bijvoorbeeld omdat de missie gepauzeerd is, dan staat dat nu in `refused-starts.jsonl` naast het operationslog: wie, welke taak, welke reden en na welke logregel. Voorheen was een weigering achteraf niet te onderscheiden van stilte. Het operationslog zelf verandert niet. De missietrace toont de weigeringen en `/ops/verify` controleert de keten.
