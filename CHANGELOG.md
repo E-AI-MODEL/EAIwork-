@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **Startgids en rustiger beginscherm.** `docs/START-HIER.md` legt drie manieren van starten uit. Het lokale beginscherm toont eerst wat je kunt doen; de uitgebreide overzichten staan ingeklapt.
 - **Strikt bouwcontract.** Een rolvoorstel wordt een gesloten contract met vormen, voorbeelden en foutgevallen, of het wordt geweigerd met een vaste reden. Zie `docs/autonomous-builder.md`.
 - **Een geweigerde start laat een spoor na.** Weigert EAIwork een taak of een automatische uitvoering, bijvoorbeeld omdat de missie gepauzeerd is, dan staat dat nu in `refused-starts.jsonl` naast het operationslog: wie, welke taak, welke reden en na welke logregel. Voorheen was een weigering achteraf niet te onderscheiden van stilte. Het operationslog zelf verandert niet. De missietrace toont de weigeringen en `/ops/verify` controleert de keten.
 - **Uitvoering wordt bewijs via een regel.** Met een codewerkmap krijgt de bewijsweergave één extra vraag: heeft elke toegepaste codewijziging een geslaagde afgeschermde test voor precies de toegepaste bytes? Een vaste regel over het operationslog beantwoordt die. Klopt de regel, dan is de vraag `proven` met het operationslog als geregistreerde bron. Wordt er een ongeteste wijziging toegepast, dan vervalt het bewijs vanzelf; het komt terug zodra de regel weer klopt. Geen persoon en geen model zet die status.
