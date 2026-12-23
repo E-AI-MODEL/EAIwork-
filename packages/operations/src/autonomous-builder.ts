@@ -1,11 +1,13 @@
 /**
  * Build one new worker from a contract, with two models that never see each other's work.
  *
- * The writer sees the contract. The tester sees the same contract, not the code. The writer hears
- * which contract example failed, but only how many of the tester's cases failed: otherwise it could
- * copy the answers. A finished build is a tested candidate. It is not admitted, merged or run.
+ * Both write their own version from the same contract. A fixed generator, not a model, chooses new
+ * inputs; the tester's version answers them, and the writer's version must give the same answers.
+ * Small models calculate badly by hand, so neither is asked to. The writer hears which contract
+ * example failed, but only how many hidden cases failed: otherwise it could copy the answers.
+ * A finished build is a tested candidate. It is not admitted, merged or run.
  */
-import {canonical,contractSha256,sha256,shapeProblem,type Ask,type Assignment,type BuildContract} from "./build-contract.ts";
+import {canonical,contractSha256,sha256,shapeProblem,type Assignment,type Ask,type BuildContract,type Shape} from "./build-contract.ts";
 import {checkCandidate,runInContainer,sourceProblem,type Case,type RunCandidate,type Verdict} from "./isolated-candidate.ts";
 import {workerCatalog} from "./catalog.ts";
 import {catalogLink} from "./catalog-links.ts";
@@ -40,7 +42,7 @@ function jsonObject(content:string,keys:string[]):Record<string,unknown>{
   if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==keys.length||keys.some(k=>!Object.hasOwn(v,k)))throw new Refused("fields");
   return v;
 }
-/** The tester returns data, never test code, so there is no test program to trust. */
+/** Hidden cases are stored as data, never as test code, so there is no test program to trust. */
 export function parseCases(content:string,contract:BuildContract):Case[]{
   const {cases}=jsonObject(content,["cases"]);
   if(!Array.isArray(cases)||cases.length<4||cases.length>12)throw new Refused("cases:4-to-12");
@@ -64,12 +66,6 @@ export function parseCases(content:string,contract:BuildContract):Case[]{
 }
 
 const visible=(c:BuildContract)=>JSON.stringify({purpose:c.purpose,input:c.input,output:c.output,examples:c.examples,refusals:c.refusals});
-const TESTER=[
-  'Return one JSON object {"cases":[...]} with 5 to 8 cases for the contract you receive.',
-  'A case is {"input":VALUE,"output":VALUE}, or {"input":VALUE,"refused":true} only when the contract lists refusals.',
-  "Use new inputs that fit the input shape, not those in the examples. Include an empty or smallest input and a larger one.",
-  "Work out every output exactly from the purpose and the examples. Outputs may not all be equal.",
-].join("\n");
 const WRITER=[
   'Return one JSON object {"code":"..."} holding one plain JavaScript module.',
   "It has exactly one export: export function run(input) { ... } at the start of a line. Helper functions and constants are allowed.",
@@ -78,13 +74,35 @@ const WRITER=[
   "Solve the general rule; do not list the examples. No imports, dates, randomness, promises, classes, console or global objects.",
 ].join("\n");
 
-async function draft<T>(ask:Ask,system:string,user:string,parse:(s:string)=>T,log:string[],max:number):Promise<T|null>{
-  for(let attempt=1;attempt<=max;attempt++){
-    const answer=await ask({system,attempt,user:user+(log.length?"\nYour previous answer was refused: "+log.at(-1)+". Return a corrected complete object.":"")});
-    try{const value=parse(answer);log.push("accepted");return value;}
-    catch(e){if(!(e instanceof Refused))throw e;log.push(e.issue);}
+const HINTS:Record<string,string>={
+  "source:one-export-run-input":"the module must contain exactly one export, written as: export function run(input) {",
+  "source:unstable-result":"dates, randomness and locale functions are not allowed",
+  "source:module-state":"do not use let or var outside a function",
+};
+
+/** New inputs that fit the shape. The contract hash is the seed, so the same contract gives the same inputs. */
+export function generateInputs(contract:BuildContract,count=12):unknown[]{
+  let state=parseInt(contractSha256(contract).slice(0,8),16)||1;
+  const next=(n:number)=>{state^=state<<13;state^=state>>>17;state^=state<<5;return (state>>>0)%n;};
+  const words=new Set<string>(["a","b","c","ab"]);
+  const collect=(v:unknown)=>{if(typeof v==="string")words.add(v);else if(v&&typeof v==="object")Object.values(v).forEach(collect);};
+  contractCases(contract).forEach(c=>collect(c.input));
+  const pool=[...words].sort();
+  const make=(s:Shape,size:number):unknown=>{switch(s.type){
+    case "object":return Object.fromEntries(Object.entries(s.properties).map(([k,v])=>[k,make(v,size)]));
+    // Repeated words are likely on purpose: many rules concern duplicates.
+    case "array":return Array.from({length:Math.min(s.maxItems,size)},()=>make(s.items,size));
+    case "string":return pool[next(pool.length)].slice(0,s.maxLength);
+    case "enum":return s.values[next(s.values.length)];
+    case "integer":{const span=s.max-s.min,near=Math.min(span,[1,10,100,span][next(4)]);return size===0?s.min:s.min+next(near+1);}
+    case "boolean":return next(2)===1;
+  }};
+  const seen=new Set(contractCases(contract).map(c=>canonical(c.input))),inputs:unknown[]=[];
+  for(let i=0;i<count*20&&inputs.length<count;i++){
+    const input=make(contract.input,i%7),id=canonical(input);
+    if(!seen.has(id)){seen.add(id);inputs.push(input);}
   }
-  return null;
+  return inputs;
 }
 const brief=(v:unknown)=>JSON.stringify(v).slice(0,400);
 /** Exact feedback for the contract's own examples; only a count for the tester's cases. */
@@ -97,6 +115,33 @@ export function feedback(verdict:Verdict,cases:readonly Case[],open:number):stri
     " but got "+(seen.kind==="value"?brief(seen.value):seen.kind==="refused"?"a thrown invalid input error":"a crash");
 }
 
+/** Ask one author for a version that passes the given cases. `then` may still refuse a passing version. */
+async function write(author:Author,contract:BuildContract,cases:Case[],open:number,run:RunCandidate,max:number,log:string[],
+  then:(source:string)=>Promise<string|null>=async()=>null):Promise<string|null>{
+  const text="Contract: "+visible(contract);let hint="";
+  for(let attempt=1;attempt<=max;attempt++){
+    const answer=await author.ask({system:WRITER,attempt,user:text+(hint?"\nYour previous code failed: "+hint+". Return corrected complete code.":"")});
+    let source:string;
+    try{
+      const {code}=jsonObject(answer,["code"]);
+      const problem=sourceProblem(code);if(problem)throw new Refused("source:"+problem);
+      source=(code as string).trim()+"\n";
+    }catch(e){if(!(e instanceof Refused))throw e;log.push(e.issue);hint=HINTS[e.issue]??e.issue;continue;}
+    const verdict=await checkCandidate(contract,source,cases,run);
+    // A broken sandbox is not a broken worker, so it never counts as an attempt.
+    if(verdict.status==="unavailable")throw new Error("sandbox unavailable: "+verdict.reason);
+    if(verdict.status==="passed"){
+      const issue=await then(source);
+      log.push(issue??"passed");if(!issue)return source;
+      hint=issue;continue;
+    }
+    hint=feedback(verdict,cases,open);
+    // Log the fixed reason, not generated values.
+    log.push(verdict.reason==="wrong-answer"?"wrong-answer:"+verdict.wrong.length+"-of-"+cases.length:verdict.reason!);
+  }
+  return null;
+}
+
 export async function buildCandidate(options:{contract:BuildContract;writer:Author;tester:Author;run?:RunCandidate;maxAttempts?:number}):Promise<Build>{
   const {contract,writer,tester,run=runInContainer,maxAttempts=3}=options;
   if(writer.digest===tester.digest)throw new Error("writer and tester must be different models");
@@ -104,30 +149,24 @@ export async function buildCandidate(options:{contract:BuildContract;writer:Auth
   const record:BuildRecord={format:"eaiwork-autonomous-build-v1",role:contract.role,contractSha256:contractSha256(contract),
     casesSha256:null,sourceSha256:null,writer:id(writer),tester:id(tester),caseAttempts:[],codeAttempts:[],
     outcome:"refused",reason:null,admitted:false,requestedPermissions:[]};
-  const contractText="Contract: "+visible(contract);
-  const cases=await draft(tester.ask,TESTER,contractText,s=>parseCases(s,contract),record.caseAttempts,maxAttempts);
-  if(!cases)return {record:{...record,reason:"no-valid-cases"},source:null,cases:null};
-  record.casesSha256=sha256(canonical(cases));
-  const open=contractCases(contract),all=[...open,...cases];
-  let hint="";
-  for(let attempt=1;attempt<=maxAttempts;attempt++){
-    const answer=await writer.ask({system:WRITER,attempt,user:contractText+(hint?"\nYour previous code failed: "+hint+". Return corrected complete code.":"")});
-    let source:string;
+  const open=contractCases(contract),inputs=generateInputs(contract);
+  let cases:Case[]|null=null;
+  // The tester's version must first satisfy the contract itself; only then do its answers count.
+  await write(tester,contract,open,open.length,run,maxAttempts,record.caseAttempts,async source=>{
+    const result=await run(source,inputs);
+    if(result.status==="unavailable")throw new Error("sandbox unavailable: "+result.reason);
+    if(result.status==="failed")return "run:"+result.reason;
+    if(result.observations.some(o=>o.kind==="crashed"))return "crashes on a new input that fits the input shape";
     try{
-      const {code}=jsonObject(answer,["code"]);
-      const problem=sourceProblem(code);if(problem)throw new Refused("source:"+problem);
-      source=(code as string).trim()+"\n";
-    }catch(e){if(!(e instanceof Refused))throw e;hint=e.issue;record.codeAttempts.push(hint);continue;}
-    const verdict=await checkCandidate(contract,source,all,run);
-    // A broken sandbox is not a broken worker, so it never counts as an attempt.
-    if(verdict.status==="unavailable")throw new Error("sandbox unavailable: "+verdict.reason);
-    if(verdict.status==="passed"){
-      record.codeAttempts.push("passed");
-      return {record:{...record,sourceSha256:sha256(source),outcome:"candidate-tested"},source,cases};
-    }
-    hint=feedback(verdict,all,open.length);
-    // Log the fixed reason, not generated values.
-    record.codeAttempts.push(verdict.reason==="wrong-answer"?"wrong-answer:"+verdict.wrong.length+"-of-"+all.length:verdict.reason!);
-  }
-  return {record:{...record,reason:"attempts-exhausted"},source:null,cases};
+      cases=parseCases(JSON.stringify({cases:inputs.map((input,i)=>{
+        const o=result.observations[i];return o.kind==="value"?{input,output:o.value}:{input,refused:true};})}),contract);
+      return null;
+    }catch(e){if(!(e instanceof Refused))throw e;return e.issue;}
+  });
+  const hidden=cases as Case[]|null;
+  if(!hidden)return {record:{...record,reason:"no-valid-cases"},source:null,cases:null};
+  record.casesSha256=sha256(canonical(hidden));
+  const source=await write(writer,contract,[...open,...hidden],open.length,run,maxAttempts,record.codeAttempts);
+  if(!source)return {record:{...record,reason:"attempts-exhausted"},source:null,cases:hidden};
+  return {record:{...record,sourceSha256:sha256(source),outcome:"candidate-tested"},source,cases:hidden};
 }
