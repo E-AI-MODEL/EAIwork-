@@ -121,6 +121,7 @@ jobs:
           set -euo pipefail
           node scripts/autonomy-gate.ts "$RUNNER_TEMP/build" "$RUNNER_TEMP/verdict.json"
           { echo "## Gate: $MODE"; echo '```json'; cat "$RUNNER_TEMP/verdict.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Gate $MODE::$(jq -c '{role,decision,reason,proven,faults}' "$RUNNER_TEMP/verdict.json")"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: autonomy-verdict-${{ matrix.mode }}
