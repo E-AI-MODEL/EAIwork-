@@ -125,7 +125,11 @@ export function runMissionStep(store:OpsStore,missionId:string,maximum=4,repoSea
   const mission=state.missions[missionId];
   if(!mission)fail("unknown mission");
   if(mission.plan.executionPreference==="cloud")fail("cloud-designated mission cannot run on the local executor");
-  if(mission.paused)fail("mission paused");
+  const runner={kind:"system",id:"system:mission-runner"} as const;
+  if(mission.paused){
+    store.recordRefusedStart({attempted:"task.started",missionId,reason:"mission paused",actor:runner});
+    fail("mission paused");
+  }
   const ready=mission.plan.tasks.filter(spec=>
     mission.tasks[spec.id].status==="queued" &&
     spec.dependsOn.every(dep=>mission.tasks[dep].status==="done") &&
@@ -142,7 +146,10 @@ export function runMissionStep(store:OpsStore,missionId:string,maximum=4,repoSea
   for(const spec of selected){
     const current=store.snapshot();
     const now=current.missions[missionId];
-    if(now.paused){result.blocked.push({taskId:spec.id,reason:"mission-paused"});break}
+    if(now.paused){
+      store.recordRefusedStart({attempted:"task.started",missionId,taskId:spec.id,reason:"mission paused",actor:runner});
+      result.blocked.push({taskId:spec.id,reason:"mission-paused"});break;
+    }
     let payload:{text:string};
     try{payload=inputFor(now,spec.id)}catch{
       result.blocked.push({taskId:spec.id,reason:"dependency-output-unavailable"});continue;
@@ -211,7 +218,13 @@ export function runMissionUntilBlocked(store:OpsStore,missionId:string,maxBatche
     if(!m)throw new Error("unknown mission");
     const before=missionProgress(m);
     if(before.status==="complete"){stopReason="complete";break}
-    if(before.status==="needs-review"||before.status==="paused"){stopReason="review-required";break}
+    if(before.status==="needs-review"||before.status==="paused"){
+      // Asked to run and refused at once. A pause during a run is recorded by the step itself.
+      if(n===0)store.recordRefusedStart({attempted:"task.started",missionId,
+        reason:before.status==="paused"?"mission paused":"interrupted or failed work needs review",
+        actor:{kind:"system",id:"system:mission-runner"}});
+      stopReason="review-required";break;
+    }
     if(!before.ready){stopReason="blocked";break}
     const batch=runMissionStep(store,missionId,4,repoSearchRoot);
     batches.push(batch);
