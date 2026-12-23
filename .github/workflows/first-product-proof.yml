@@ -90,14 +90,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Propose a genuinely new catalogue role (not executable)
+      - name: Propose a small novel catalogue role seed (not executable)
         if: always() && steps.prewarm.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        id: novel-seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/catalogue-new-role-seed"
+          node --input-type=module -e 'import {proposeNovelCatalogueSeed} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeNovelCatalogueSeed(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
+          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-seed/seed.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Novel role seed\nRole: "+r.role.roleId+"\nInert seed only; detail and review required.\n");'
+      - name: Preserve the valid seed even if detail generation later fails
+        if: always() && steps.novel-seed.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-new-role-seed
+          path: ${{ runner.temp }}/catalogue-new-role-seed/seed.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Elaborate the seed into an inert role proposal
+        if: always() && steps.novel-seed.outcome == 'success'
         id: novel-role
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/catalogue-new-role-proposal"
-          node --input-type=module -e 'import {proposeNewCatalogueRole} from "./packages/operations/src/catalogue-proposals.ts"; console.log(JSON.stringify(await proposeNewCatalogueRole(Number(process.env.GITHUB_RUN_NUMBER)),null,2));' > "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {expandNovelCatalogueSeed} from "./packages/operations/src/catalogue-proposals.ts";const seed=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-seed/seed.json","utf8"));console.log(JSON.stringify(await expandNovelCatalogueSeed(Number(process.env.GITHUB_RUN_NUMBER),seed.role),null,2));' > "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json"
           node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/catalogue-new-role-proposal/proposal.json","utf8"));appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Novel role proposal\nRole: "+r.role.roleId+"\nReview required; no new code, permissions or activation.\n");'
       - name: Preserve the inert novel-role proposal separately
         if: always() && steps.novel-role.outcome == 'success'

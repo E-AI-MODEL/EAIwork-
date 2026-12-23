@@ -17,8 +17,14 @@ export function nextCatalogueAssignment(round:number){
 }
 
 const fields=["operation","inputShape","outputShape","example","counterexample"] as const;
+const seedFields=["roleId","taskKind","supportsRole","reason","difference"] as const;
+const detailOperationFields=["name","specialization","inputShape","outputShape","check"] as const;
+const detailHierarchyFields=["group","parentRole","overlapRole"] as const;
+const detailFields=["name","group","parentRole","specialization","inputShape","outputShape","check","overlapRole"] as const;
 const novelFields=["roleId","taskKind","name","group","parentRole","supportsRole","specialization","reason","inputShape","outputShape","check","overlapRole","difference"] as const;
 export type Specification=Record<typeof fields[number],string>;
+export type NovelRoleSeed=Record<typeof seedFields[number],string>;
+export type NovelRoleDetail=Record<typeof detailFields[number],string>;
 export type NovelRoleSpecification=Record<typeof novelFields[number],string>;
 const groups=["plannen","zoeken","analyseren","uitvoeren","controleren","samenvoegen"];
 const plainPattern="^[^<>{}`\\\\\\u0000-\\u001f\\u007f]+$";
@@ -27,12 +33,16 @@ const identifierPattern="^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$";
 const identifier=new RegExp(identifierPattern,"u");
 const plainField={type:"string",minLength:3,maxLength:180,pattern:plainPattern};
 const novelTextField={...plainField,maxLength:100};
+const detailTextField={...plainField,maxLength:75};
 const identifierField={type:"string",minLength:3,maxLength:60,pattern:identifierPattern};
 const known=()=>workerCatalog();
 const knownIds=()=>known().map(r=>r.id);
 const unique=(values:string[])=>[...new Set(values)];
 export const catalogueSpecificationSchema=()=>({type:"object",properties:Object.fromEntries(fields.map(k=>[k,plainField])),required:[...fields],additionalProperties:false});
 export const novelRoleSchema=()=>({type:"object",properties:{roleId:identifierField,taskKind:identifierField,name:novelTextField,group:{enum:groups},parentRole:{enum:unique(["none",...knownIds()])},supportsRole:{enum:knownIds()},specialization:novelTextField,reason:novelTextField,inputShape:novelTextField,outputShape:novelTextField,check:novelTextField,overlapRole:{enum:unique(["none",...knownIds()])},difference:novelTextField},required:[...novelFields],additionalProperties:false});
+export const novelSeedSchema=()=>({type:"object",properties:{roleId:identifierField,taskKind:identifierField,supportsRole:{enum:knownIds()},reason:novelTextField,difference:novelTextField},required:[...seedFields],additionalProperties:false});
+export const novelDetailSchema=()=>({type:"object",properties:{name:detailTextField,group:{enum:groups},parentRole:{enum:unique(["none",...knownIds()])},specialization:detailTextField,inputShape:detailTextField,outputShape:detailTextField,check:detailTextField,overlapRole:{enum:unique(["none",...knownIds()])}},required:[...detailFields],additionalProperties:false});
+const detailSubsetSchema=(fields:readonly string[])=>({type:"object",properties:Object.fromEntries(Object.entries(novelDetailSchema().properties).filter(([key])=>fields.includes(key))),required:[...fields],additionalProperties:false});
 
 /** Fixed diagnostics only. Never include generated text or arbitrary field names in errors. */
 export class CatalogueProposalError extends Error {
@@ -65,6 +75,33 @@ export function parseCatalogueSpecification(content:string):Specification{
   const obj=flatObject(content,fields,2500);for(const k of fields)validatePlain(k,obj[k]);return obj as Specification;
 }
 
+/** First pass is independently useful discovery evidence, not a complete role contract. */
+export function parseNovelSeed(content:string,reserved:readonly {roleId:string}[]=[]):NovelRoleSeed{
+  const obj=flatObject(content,seedFields,2000);
+  for(const k of ["roleId","taskKind"]){if(obj[k].length<3||obj[k].length>60||!identifier.test(obj[k]))reject(k+":slug-required");}
+  for(const k of ["reason","difference"])validatePlain(k,obj[k],100);
+  if(!knownIds().includes(obj.supportsRole))reject("supportsRole:unknown-catalogue-role");
+  if([...knownIds(),...reserved.map(r=>r.roleId)].includes(obj.roleId))reject("roleId:duplicate");
+  return obj as NovelRoleSeed;
+}
+function parseNovelDetailPart(content:string,fields:readonly string[]){
+  const obj=flatObject(content,fields,2500);
+  for(const k of fields){
+    if(k==="group"){if(!groups.includes(obj[k]))reject("group:unknown");}
+    else if(k==="parentRole"||k==="overlapRole"){if(obj[k]!=="none"&&!knownIds().includes(obj[k]))reject(k+":unknown-catalogue-role");}
+    else validatePlain(k,obj[k],75);
+  }
+  return obj;
+}
+export function parseNovelDetail(content:string):NovelRoleDetail{return parseNovelDetailPart(content,detailFields) as NovelRoleDetail;}
+
+export function novelSeedRecord(round:number,seed:NovelRoleSeed){
+  if(!Number.isSafeInteger(round)||round<1)throw new Error("invalid build round");
+  const role=parseNovelSeed(JSON.stringify(seed));
+  return {round,kind:"novel-role-seed",role,status:"inert-seed-awaiting-detail",authorization:"proposal-only",requestedPermissions:[],executed:false,admitted:false,
+    dedupeKey:createHash("sha256").update(JSON.stringify([role.roleId,role.taskKind])).digest("hex"),overlapSignals:overlapSignals(role),
+    next:"complete input/output and separate test proposal; do not build from seed alone"} as const;
+}
 /** Distinct identity is checked, but semantic novelty remains a human review question. */
 export function parseNovelRole(content:string,reserved:readonly {roleId:string;taskKind:string;name:string}[]=[]):NovelRoleSpecification{
   const obj=flatObject(content,novelFields,4500);
@@ -77,12 +114,12 @@ export function parseNovelRole(content:string,reserved:readonly {roleId:string;t
   if(comparable.some(r=>r.roleId===obj.roleId))reject("roleId:duplicate");
   return obj as NovelRoleSpecification;
 }
-function overlapSignals(role:NovelRoleSpecification){
+function overlapSignals(role:NovelRoleSeed & Partial<NovelRoleDetail>){
   const normalize=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
   return known().flatMap(r=>{
     const signals:string[]=[];
     if(r.taskKinds.some(task=>normalize(task)===normalize(role.taskKind)))signals.push("shared-task");
-    if(normalize(r.name)===normalize(role.name))signals.push("shared-name");
+    if(role.name&&normalize(r.name)===normalize(role.name))signals.push("shared-name");
     if(normalize(r.id)===normalize(role.roleId))signals.push("similar-id");
     if(r.id===role.overlapRole)signals.push("proposed-overlap");
     return signals.length?[{role:r.id,signals}]:[];
@@ -128,11 +165,23 @@ export async function proposeCatalogueSpecification(round:number){
   const reviewer=await request("revision","Independently specify acceptance checks for this catalogue assignment. Describe a passing and a failing example, without assuming implementation. "+task,catalogueSpecificationSchema(),system,parseCatalogueSpecification,500,2048);
   return {assignment,model,builder,reviewer,status:"inert-proposal-pair",executed:false,admitted:false};
 }
-/** A separate discovery track; proposes no code and grants no authority. */
-export async function proposeNewCatalogueRole(round:number){
+/** Separate small seed and detail calls. Seed may be archived before elaboration. */
+export async function proposeNovelCatalogueSeed(round:number){
   if(!Number.isSafeInteger(round)||round<1)throw new Error("invalid build round");await verifyModel();
   const existing=known().map(r=>r.id+":"+r.taskKinds[0]+":"+r.group).join("\n");
-  const system="Return exactly the thirteen required string fields. Propose a genuinely different narrow role, not a renaming. roleId is a unique lower-case hyphenated slug and taskKind a lower-case hyphenated slug, 3 to 60 characters. group is one listed group. parentRole and overlapRole are an existing role ID or none. supportsRole is an existing role ID that benefits directly. reason names the missing capability or concrete work step. A shared task kind is permitted if the role contributes a different operation or scale. Name the closest overlap and explain how your candidate differs. No external actions or requested permissions. Specify a concrete local test.";
-  const role=await request("plan","Suggest one concrete new capability not covered by this public catalogue and name the existing role it helps. Existing roles: "+existing,novelRoleSchema(),system,parseNovelRole,600,3072,100,240_000);
-  return {...novelRoleProposal(round,role),model};
+  const system="Return exactly five required string fields. Propose a genuinely different narrow role, not a renaming. roleId must be a new lower-case hyphenated slug, taskKind a lower-case hyphenated slug. supportsRole is an existing role ID that benefits directly. reason names the missing capability, difference the distinct operation or scale. A shared task kind is permitted. No external actions or requested permissions.";
+  const seed=await request("plan","Suggest one concrete new capability not covered by this public catalogue and name the existing role it helps. Existing roles: "+existing,novelSeedSchema(),system,parseNovelSeed,350,3072,100,180_000);
+  return {...novelSeedRecord(round,seed),model};
+}
+/** Accept only a previously validated seed. It contributes no authority even if elaboration succeeds. */
+export async function expandNovelCatalogueSeed(round:number,seed:NovelRoleSeed){
+  const record=novelSeedRecord(round,seed);await verifyModel();
+  const task="Elaborate without renaming the seed. Seed: "+JSON.stringify(record.role);
+  const op=await request("revision",task,detailSubsetSchema(detailOperationFields),"Return exactly five required string fields. Name the role and describe one local operation, input, output and concrete acceptance check in words. No external actions or requested permissions.",s=>parseNovelDetailPart(s,detailOperationFields),350,2048,75,180_000);
+  const hierarchy=await request("revision",task+". Existing role IDs: "+knownIds().join(", "),detailSubsetSchema(detailHierarchyFields),"Return exactly three required string fields. group is one listed group. parentRole and overlapRole are an existing role ID or none. Choose the most relevant hierarchy and overlap. No external actions or requested permissions.",s=>parseNovelDetailPart(s,detailHierarchyFields),200,2048,75,180_000);
+  const detail=parseNovelDetail(JSON.stringify({...op,...hierarchy}));
+  return {...novelRoleProposal(round,{...record.role,...detail}),model,seedDedupeKey:record.dedupeKey};
+}
+export async function proposeNewCatalogueRole(round:number){
+  const seed=await proposeNovelCatalogueSeed(round);return expandNovelCatalogueSeed(round,seed.role);
 }

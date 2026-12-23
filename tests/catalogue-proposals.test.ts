@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {nextCatalogueAssignment,parseCatalogueSpecification,parseNovelRole,novelRoleProposal,requestWithRepair,catalogueSpecificationSchema,CatalogueProposalError} from "../packages/operations/src/catalogue-proposals.ts";
+import {nextCatalogueAssignment,parseCatalogueSpecification,parseNovelRole,novelRoleProposal,parseNovelSeed,novelSeedRecord,parseNovelDetail,requestWithRepair,catalogueSpecificationSchema,CatalogueProposalError} from "../packages/operations/src/catalogue-proposals.ts";
 test("catalogue build rounds rotate across missing roles without executing a proposal",()=>{
   const first=nextCatalogueAssignment(1);
   assert.ok(first.outstanding>30);
@@ -55,11 +55,23 @@ test("existing and novel proposal calls exercise actual transport parser and rep
  t.mock.method(globalThis,"fetch",async(url:string,options:any)=>{
   if(url.endsWith("/api/tags"))return response({models:[{name:"qwen2.5-coder:3b",digest:"f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"}]});
   assert.equal(url,"http://127.0.0.1:11434/api/chat");const body=JSON.parse(options.body);messages.push(body.messages);calls++;
-  // Builder malformed once; repaired builder, fresh blind reviewer, then novel role.
-  const payload=calls===1?{...sample,example:"x"}:calls===4?novel:sample;
+  // Builder malformed once; repaired builder, fresh blind reviewer, then novel seed/detail.
+  const {roleId,taskKind,supportsRole,reason,difference,...detail}=novel;
+  const seed={roleId,taskKind,supportsRole,reason,difference};
+  const {group,parentRole,overlapRole,...op}=detail;
+  const payload=calls===1?{...sample,example:"x"}:calls===4?seed:calls===5?op:calls===6?{group,parentRole,overlapRole}:sample;
   return response({done:true,done_reason:"stop",message:{content:JSON.stringify(payload)}});
  });
  const existing=await proposeCatalogueSpecification(1);assert.equal(existing.executed,false);assert.equal(existing.admitted,false);assert.deepEqual(existing.builder,sample);assert.deepEqual(existing.reviewer,sample);
  assert.match(messages[1][0].content,/example:length-3-to-180/);assert.doesNotMatch(messages[2][0].content,/Previous response rejected/);
- const result=await proposeNewCatalogueRole(1);assert.equal(result.role.roleId,novel.roleId);assert.equal(result.admitted,false);assert.equal(calls,4);
+ const result=await proposeNewCatalogueRole(1);assert.equal(result.role.roleId,novel.roleId);assert.equal(result.admitted,false);assert.equal(calls,6);
+});
+
+test("novel seed is retained as inert discovery, and invalid or incomplete detail is not a full proposal",()=>{
+ const {roleId,taskKind,supportsRole,reason,difference,...detail}=novel;const seed={roleId,taskKind,supportsRole,reason,difference};
+ const record=novelSeedRecord(7,parseNovelSeed(JSON.stringify(seed)));assert.equal(record.status,"inert-seed-awaiting-detail");assert.equal(record.executed,false);assert.equal(record.admitted,false);assert.deepEqual(record.requestedPermissions,[]);
+ assert.throws(()=>parseNovelSeed(JSON.stringify({...seed,roleId:"resource-planner"})),/roleId:duplicate/);
+ assert.throws(()=>parseNovelDetail(JSON.stringify({...detail,check:"x"})),/check:length-3-to-75/);
+ assert.throws(()=>parseNovelRole(JSON.stringify(seed)),/missing/);
+ assert.equal(novelRoleProposal(7,{...record.role,...parseNovelDetail(JSON.stringify(detail))}).dedupeKey,record.dedupeKey);
 });
