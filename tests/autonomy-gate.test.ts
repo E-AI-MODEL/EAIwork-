@@ -58,6 +58,8 @@ test("deliberate faults change code, not text, and are the same every time",()=>
   assert.ok(mutants(s).every(m=>m.includes('"1 + 1"')&&m.includes("// a + b")&&m.includes("/a+b/")));
   assert.ok(mutants(s).some(m=>m.includes("4 - 2")));assert.deepEqual(mutants(s),mutants(s));
   assert.equal(mutants("const x = 1 + 1;\n".repeat(40)).length,24);
+  const listCode="const a = [...new Set(b)].filter((x) => !c.has(x)).sort();";
+  for(const part of [".map((x)","(x) => c.has(x)",".slice()","Array.from(b)"])assert.ok(mutants(listCode).some(m=>m.includes(part)),part);
 });
 
 const docker={skip:process.env.EAI_DOCKER_SMOKE!=="1"&&"requires local Docker; run with EAI_DOCKER_SMOKE=1"};

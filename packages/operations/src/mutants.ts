@@ -34,6 +34,13 @@ const RULES:[RegExp,(found:string)=>string][]=[
   [/\bMath\.(?:max|min)\b/g,f=>f.endsWith("max")?"Math.min":"Math.max"],
   [/\bMath\.(?:floor|trunc|round)\b/g,()=>"Math.ceil"],
   [/(?<![\w.$])\d+(?![\w.])/g,f=>String(Number(f)+1)],
+  // Short code often calculates with list methods instead of operators, so those need faults as well.
+  [/!(?!=)/g,()=>""],
+  [/\.(?:filter|map)\s*\(/g,f=>f.startsWith(".filter")?".map(":".filter("],
+  [/\.(?:some|every)\s*\(/g,f=>f.startsWith(".some")?".every(":".some("],
+  [/\.sort\s*\(/g,()=>".slice("],
+  [/\.push\s*\(/g,()=>".unshift("],
+  [/\bnew\s+Set\s*\(/g,()=>"Array.from("],
   [/\bif\s*\(/g,()=>"if (true || "],
   [/\bif\s*\(/g,()=>"if (false && "],
 ];

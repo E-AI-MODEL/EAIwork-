@@ -8,7 +8,8 @@
  * A finished build is a tested candidate. It is not admitted, merged or run.
  */
 import {canonical,contractSha256,sha256,shapeProblem,type Assignment,type Ask,type BuildContract,type Shape} from "./build-contract.ts";
-import {checkCandidate,runInContainer,sourceProblem,type Case,type RunCandidate,type Verdict} from "./isolated-candidate.ts";
+import {checkCandidate,containerRunner,runInContainer,sourceProblem,type Case,type RunCandidate,type Verdict} from "./isolated-candidate.ts";
+import {checkFaults,enoughFaults,pickInputs} from "./fault-check.ts";
 import {workerCatalog} from "./catalog.ts";
 import {catalogLink} from "./catalog-links.ts";
 import {catalogueRecipeIds} from "./catalogue-builder.ts";
@@ -72,6 +73,7 @@ const WRITER=[
   "run returns a value that fits the output shape exactly. Input already fits the input shape. Do not change the input.",
   'For an input that breaks a rule shown under refusals: throw new Error("invalid input").',
   'The form, for another task: {"code":"export function run(input) {\\n  const longest = input.words.reduce((a, w) => Math.max(a, w.length), 0);\\n  return { longest };\\n}"}',
+  "Write the shortest clear code. Input was already checked, so do not test types, lengths, empty lists or missing fields.",
   "Solve the general rule; do not list the examples. No imports, dates, randomness, promises, classes, console or global objects.",
 ].join("\n");
 
@@ -98,21 +100,23 @@ const HINTS:Record<string,string>={
 export function generateInputs(contract:BuildContract,count=12):unknown[]{
   let state=parseInt(contractSha256(contract).slice(0,8),16)||1;
   const next=(n:number)=>{state^=state<<13;state^=state>>>17;state^=state<<5;return (state>>>0)%n;};
-  const words=new Set<string>(["a","b","c","ab"]);
-  const collect=(v:unknown)=>{if(typeof v==="string")words.add(v);else if(v&&typeof v==="object")Object.values(v).forEach(collect);};
+  const words=new Set<string>(["a","b","c","ab"]),numbers=new Set<number>();
+  // A rule usually turns at the numbers its examples use, so try those and their neighbours.
+  const collect=(v:unknown)=>{if(typeof v==="string")words.add(v);else if(typeof v==="number")[v-1,v,v+1].forEach(n=>numbers.add(n));else if(v&&typeof v==="object")Object.values(v).forEach(collect);};
   contractCases(contract).forEach(c=>collect(c.input));
-  const pool=[...words].sort();
+  const pool=[...words].sort(),turns=[...numbers].sort((a,b)=>a-b);
   const make=(s:Shape,size:number):unknown=>{switch(s.type){
     case "object":return Object.fromEntries(Object.entries(s.properties).map(([k,v])=>[k,make(v,size)]));
     // Repeated words are likely on purpose: many rules concern duplicates.
     case "array":return Array.from({length:Math.min(s.maxItems,size)},()=>make(s.items,size));
     case "string":return pool[next(pool.length)].slice(0,s.maxLength);
     case "enum":return s.values[next(s.values.length)];
-    case "integer":{const span=s.max-s.min,near=Math.min(span,[1,10,100,span][next(4)]);return size===0?s.min:s.min+next(near+1);}
+    case "integer":{const fit=turns.filter(n=>n>=s.min&&n<=s.max);if(size>0&&fit.length&&next(2))return fit[next(fit.length)];
+      const span=s.max-s.min,near=Math.min(span,[1,10,100,span][next(4)]);return size===0?s.min:s.min+next(near+1);}
     case "boolean":return next(2)===1;
   }};
   const seen=new Set(contractCases(contract).map(c=>canonical(c.input))),inputs:unknown[]=[];
-  for(let i=0;i<count*20&&inputs.length<count;i++){
+  for(let i=0;i<count*40&&inputs.length<count;i++){
     const input=make(contract.input,i%7),id=canonical(input);
     if(!seen.has(id)){seen.add(id);inputs.push(input);}
   }
@@ -157,8 +161,9 @@ async function write(author:Author,contract:BuildContract,cases:Case[],open:numb
     if(verdict.status==="unavailable")throw new Error("sandbox unavailable: "+verdict.reason);
     if(verdict.status==="passed"){
       const issue=await then(source);
-      log.push(issue??"passed");if(!issue)return source;
-      hint=issue;continue;
+      // Only the first line is a fixed code; the rest quotes the author's own code back to it.
+      log.push(issue?.split("\n")[0]??"passed");if(!issue)return source;
+      hint=issue.startsWith("unnoticed-faults:")?"the answers are right, but parts of the code make no difference for valid input. Remove needless checks and simplify these lines:\n"+issue.split("\n").slice(1).join("\n"):issue;continue;
     }
     hint=HINTS[verdict.reason??""]??feedback(verdict,cases,open);
     // Log the fixed reason, not generated values.
@@ -167,14 +172,14 @@ async function write(author:Author,contract:BuildContract,cases:Case[],open:numb
   return null;
 }
 
-export async function buildCandidate(options:{contract:BuildContract;writer:Author;tester:Author;run?:RunCandidate;maxAttempts?:number}):Promise<Build>{
-  const {contract,writer,tester,run=runInContainer,maxAttempts=3}=options;
+export async function buildCandidate(options:{contract:BuildContract;writer:Author;tester:Author;run?:RunCandidate;runFault?:RunCandidate;maxAttempts?:number}):Promise<Build>{
+  const {contract,writer,tester,run=runInContainer,runFault=options.run??containerRunner(5000),maxAttempts=3}=options;
   if(writer.digest===tester.digest)throw new Error("writer and tester must be different models");
   const id=({name,digest}:Author):ModelIdentity=>({name,digest});
   const record:BuildRecord={format:"eaiwork-autonomous-build-v1",role:contract.role,contractSha256:contractSha256(contract),
     casesSha256:null,sourceSha256:null,writer:id(writer),tester:id(tester),caseAttempts:[],codeAttempts:[],
     outcome:"refused",reason:null,admitted:false,requestedPermissions:[]};
-  const open=contractCases(contract),inputs=generateInputs(contract);
+  const open=contractCases(contract),inputs=generateInputs(contract,48);
   let cases:Case[]|null=null;
   // The tester's version must first satisfy the contract itself; only then do its answers count.
   await write(tester,contract,open,open.length,run,maxAttempts,record.caseAttempts,async source=>{
@@ -182,8 +187,12 @@ export async function buildCandidate(options:{contract:BuildContract;writer:Auth
     if(result.status==="unavailable")throw new Error("sandbox unavailable: "+result.reason);
     if(result.status==="failed")return "run:"+result.reason;
     if(result.observations.some(o=>o.kind==="crashed"))return "crashes on a new input that fits the input shape";
+    // Keep the twelve inputs that best notice faults in the tester's own version. The writer's code plays no part.
+    const faults=await checkFaults(source,inputs,result.observations,runFault);
+    if(faults.status==="unavailable")throw new Error("sandbox unavailable: "+faults.reason);
+    const chosen=pickInputs(12,inputs.length,faults.detectedBy);
     try{
-      cases=parseCases(JSON.stringify({cases:inputs.map((input,i)=>{
+      cases=parseCases(JSON.stringify({cases:chosen.map(i=>{const input=inputs[i];
         const o=result.observations[i];return o.kind==="value"?{input,output:o.value}:{input,refused:true};})}),contract);
       return null;
     }catch(e){if(!(e instanceof Refused))throw e;return e.issue;}
@@ -191,7 +200,15 @@ export async function buildCandidate(options:{contract:BuildContract;writer:Auth
   const hidden=cases as Case[]|null;
   if(!hidden)return {record:{...record,reason:"no-valid-cases"},source:null,cases:null};
   record.casesSha256=sha256(canonical(hidden));
-  const source=await write(writer,contract,[...open,...hidden],open.length,run,maxAttempts,record.codeAttempts);
+  const all=[...open,...hidden];
+  const source=await write(writer,contract,all,open.length,run,maxAttempts,record.codeAttempts,async code=>{
+    const inputs=all.map(c=>c.input),normal=await run(code,inputs);
+    if(normal.status!=="ran")return "run:"+normal.reason;
+    const faults=await checkFaults(code,inputs,normal.observations,runFault);
+    if(faults.status==="unavailable")throw new Error("sandbox unavailable: "+faults.reason);
+    // The gate would refuse this. Say so now, about the writer's own lines and without any test case.
+    return enoughFaults(faults)?null:"unnoticed-faults:"+(faults.tried-faults.noticed)+"-of-"+faults.tried+"\n"+faults.quiet.slice(0,6).join("\n");
+  });
   if(!source)return {record:{...record,reason:"attempts-exhausted"},source:null,cases:hidden};
   return {record:{...record,sourceSha256:sha256(source),outcome:"candidate-tested"},source,cases:hidden};
 }

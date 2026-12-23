@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **Eerste zetje voor zelfstandig bouwen.** Zes startcontracten met de hand, contracten van een model in drie stappen, testinvoer die fouten beter opspoort en een poort die ook fouten in korte code inbouwt.
 - **Autonomiepoort in proefstand.** Een vaste controle zonder taalmodel beoordeelt gebouwde workers en moet 40 vastgelegde foute kandidaten blijven weigeren. De poort mergt nog niets.
 - **Codeschrijver voor onbekende rollen.** Eén lokaal model schrijft de code, een ander een eigen versie; op nieuwe invoer moeten ze hetzelfde antwoorden. De code draait in een container die de verwachte antwoorden niet kent. Het resultaat is alleen een artifact.
 - **Startgids en rustiger beginscherm.** `docs/START-HIER.md` legt drie manieren van starten uit. Het lokale beginscherm toont eerst wat je kunt doen; de uitgebreide overzichten staan ingeklapt.

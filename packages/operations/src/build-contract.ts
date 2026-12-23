@@ -202,32 +202,6 @@ export function readBuildContract(content:string,known:readonly KnownContract[]=
 }
 
 /** One request to one model. The caller fixes host, model and limits; this module never sees them. */
-export type Ask=(request:{system:string;user:string;attempt:number})=>Promise<string>;
-const SYSTEM=[
-  "Return one JSON object with exactly these fields: input, output, examples, refusals.",
-  "input and output are shapes. A shape is one of:",
-  '{"type":"object","properties":{NAME:SHAPE}} , {"type":"array","items":SHAPE,"maxItems":N} , {"type":"string","maxLength":N} ,',
-  '{"type":"enum","values":["a","b"]} , {"type":"integer","min":N,"max":N} , {"type":"boolean"}.',
-  "input and output are both object shapes. All properties are required. Names are camelCase. No decimals and no null.",
-  "examples has 3 to 5 items: {\"name\":TEXT,\"input\":VALUE,\"output\":VALUE}. Every value fits its shape. Inputs differ, and outputs are not all equal.",
-  "refusals has 0 to 3 items: {\"name\":TEXT,\"input\":VALUE}. Such an input fits the shape but breaks a rule, for example a duplicate id.",
-  "Choose one small calculation on the input alone: no files, network, dates or randomness. Work out every output exactly.",
-].join("\n");
-
-/** A refused draft returns only the fixed issue code. After the last attempt the role stays unbuilt. */
-export async function draftBuildContract(assignment:Assignment,ask:Ask,known:readonly KnownContract[]=[],maxAttempts=3):Promise<{contract:BuildContract;attempts:string[]}>{
-  const attempts:string[]=[];
-  for(let attempt=1;attempt<=maxAttempts;attempt++){
-    const last=attempts.at(-1);
-    const answer=await ask({system:SYSTEM,attempt,user:"Role: "+assignment.role+". Task: "+assignment.taskKind+". Purpose: "+assignment.purpose+
-      (last?"\nYour previous contract was refused: "+last+". Return a corrected complete object.":"")});
-    try{return {contract:parseBuildContract(answer,assignment,known),attempts:[...attempts,"accepted"]};}
-    catch(e){
-      if(!(e instanceof BuildContractError))throw e;
-      // A different answer cannot change who the assignment is for.
-      if(/^(role|taskKind|purpose):/.test(e.issue))throw e;
-      attempts.push(e.issue);
-    }
-  }
-  throw new BuildContractError("attempts-exhausted:"+attempts.at(-1));
-}
+export type Ask=(request:{system:string;user:string;attempt:number;
+  /** Optional JSON Schema for the answer. It helps the model; the parser still decides. */
+  format?:Record<string,unknown>})=>Promise<string>;

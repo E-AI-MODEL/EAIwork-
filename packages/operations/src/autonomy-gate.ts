@@ -8,12 +8,12 @@
 import {canonical,contractSha256,readBuildContract,sha256,BuildContractError,type BuildContract,type KnownContract} from "./build-contract.ts";
 import {contractCases,parseCases} from "./autonomous-builder.ts";
 import {checkCandidate,containerRunner,sourceProblem,type Case,type RunCandidate} from "./isolated-candidate.ts";
-import {mutants} from "./mutants.ts";
+import {FAULT_LIMITS,checkFaults} from "./fault-check.ts";
 
 export const GATE_FILES=["build.json","cases.json","contract.json","worker.js"] as const;
 export const GATE_ROOT="generated/workers/";
 /** Deliberate faults that change nothing observable exist, so a perfect score cannot be required. */
-export const GATE_LIMITS=Object.freeze({dailyMax:3,minMutants:3,minKilled:0.8,maxFileBytes:65536});
+export const GATE_LIMITS=Object.freeze({dailyMax:3,...FAULT_LIMITS,maxFileBytes:65536});
 
 export type Change={status:string;path:string};
 export type Candidate={role:string;files:Record<string,string>;changes:Change[]};
@@ -92,15 +92,9 @@ export async function judgeCandidate(candidate:Candidate,policy:Policy,run:RunCa
   pass("answers",String(all.length));
 
   // 7. Break the code on purpose. The cases must notice.
-  let tried=0,noticed=0;
-  for(const fault of mutants(source)){
-    const result=await runFault(fault,all.map(c=>c.input));
-    if(result.status==="unavailable")return stop("faults",result.reason,"unavailable");
-    // Code that no longer loads shows nothing about the cases.
-    if(result.status==="failed"&&result.reason==="load")continue;
-    tried++;
-    if(result.status==="failed"||canonical(result.observations)!==canonical(answers.observations))noticed++;
-  }
+  const report=await checkFaults(source,all.map(c=>c.input),answers.observations,runFault);
+  if(report.status==="unavailable")return stop("faults",report.reason,"unavailable");
+  const {tried,noticed}=report;
   verdict.faults={tried,noticed};
   if(tried<GATE_LIMITS.minMutants)return stop("faults","too-few:"+tried);
   if(noticed/tried<GATE_LIMITS.minKilled)return stop("faults","unnoticed:"+(tried-noticed)+"-of-"+tried);

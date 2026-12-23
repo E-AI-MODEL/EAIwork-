@@ -1,8 +1,11 @@
 /** Build one worker with local models and store the result as data. Never commits, merges or activates. */
+import {randomUUID} from "node:crypto";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
-import {BuildContractError,canonical,draftBuildContract,parseBuildContract,type BuildContract} from "../packages/operations/src/build-contract.ts";
+import {BuildContractError,canonical,parseBuildContract,type BuildContract} from "../packages/operations/src/build-contract.ts";
 import {autonomousAssignments,buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
+import {draftContractInSteps} from "../packages/operations/src/contract-drafter.ts";
+import {seedContracts} from "../packages/operations/src/seed-contracts.ts";
 import {LOCAL_MODELS,localAuthor} from "../packages/operations/src/local-model.ts";
 
 /** Written by hand, without a worker recipe. It tests the writer apart from the contract drafter. */
@@ -15,18 +18,20 @@ const calibration=()=>parseBuildContract(JSON.stringify({
 }),{role:"duration-totaller",taskKind:"duration-total",purpose:"Add all task minutes and report the total as whole hours plus the remaining minutes"});
 
 const [mode,round,out]=process.argv.slice(2);
-if(!["calibration","catalogue"].includes(mode)||!/^[1-9][0-9]{0,8}$/.test(round??"")||!out)
-  throw new Error("usage: autonomous-build.ts calibration|catalogue ROUND OUT");
+if(!["calibration","seed","catalogue"].includes(mode)||!/^[1-9][0-9]{0,8}$/.test(round??"")||!out)
+  throw new Error("usage: autonomous-build.ts calibration|seed|catalogue ROUND OUT");
 await mkdir(out,{mode:0o700});
 const save=(name:string,value:string)=>writeFile(join(out,name),value,{flag:"wx"});
 const writer=await localAuthor(LOCAL_MODELS.writer),tester=await localAuthor(LOCAL_MODELS.tester);
 const summary:Record<string,unknown>={mode,round:Number(round)};
 let contract:BuildContract|null=null;
 if(mode==="calibration")contract=calibration();
+else if(mode==="seed"){const seeds=seedContracts();contract=seeds[(Number(round)-1)%seeds.length];}
 else{
   const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
-  try{const drafted=await draftBuildContract(assignment,writer.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
+  const drafter=await localAuthor(LOCAL_MODELS.drafter);
+  try{const drafted=await draftContractInSteps(assignment,drafter.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
   catch(e){if(!(e instanceof BuildContractError))throw e;Object.assign(summary,{outcome:"refused",reason:"contract:"+e.issue});}
 }
 if(contract){
@@ -35,6 +40,9 @@ if(contract){
   await save("build.json",JSON.stringify(record,null,2)+"\n");
   if(cases)await save("cases.json",canonical(cases)+"\n");
   if(source)await save("worker.js",source);
+  // Generated text may look like a workflow command, so command handling is off while it is printed.
+  const quiet=randomUUID();
+  console.log("::group::Contract and code\n::stop-commands::"+quiet+"\n"+JSON.stringify(contract)+"\n"+(source??"no code")+"\n::"+quiet+"::\n::endgroup::");
   Object.assign(summary,{role:record.role,outcome:record.outcome,reason:record.reason,caseAttempts:record.caseAttempts,codeAttempts:record.codeAttempts});
 }
 await save("summary.json",JSON.stringify(summary,null,2)+"\n");
