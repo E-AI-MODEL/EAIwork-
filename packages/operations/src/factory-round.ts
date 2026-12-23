@@ -89,17 +89,19 @@ const EXPECTED={role:"text",contractSha256:"text",casesSha256:"text",sourceSha25
 export async function checkRound(o:Common&{planned:string[];deferred:string[];previous:Backlog;builds:Observed[]}){
   const seeds=new Map(seedContracts().map(c=>[c.role,contractSha256(c)]));
   const builds=o.planned.map(role=>o.builds.find(b=>b.role===role&&b.mode==="seed")).filter(b=>b!==undefined);
-  const finished=builds.filter(b=>b.summary.outcome==="candidate-tested");
+  // Every finished build is checked, trials too. Only a planned seed can become eligible.
+  const finished=[...builds,...o.builds.filter(b=>b.mode!=="seed")].filter(b=>b.summary.outcome==="candidate-tested");
+  const seed=(b:Observed)=>b.mode==="seed";
   const fields=(b:Observed)=>Object.entries(EXPECTED).map(([k,expected])=>({name:k,expected,actual:kind(b.record?.[k])}));
   const claims=(b:Observed)=>{
     const part=(f:string,parse:boolean)=>{const t=b.files[f];if(t===undefined)return "absent";try{return sha256(parse?canonical(JSON.parse(t)):t);}catch{return "unreadable";}};
     const say=(what:string,value:unknown,source:string)=>({key:b.role+":"+what,value:typeof value==="string"&&value.length<=500?value:"absent",source});
-    return [say("contract",seeds.get(b.role),"seed"),say("contract",b.record?.contractSha256,"build-record"),say("contract",part("contract.json",true),"package"),
+    return [...(seed(b)?[say("contract",seeds.get(b.role),"seed")]:[]),say("contract",b.record?.contractSha256,"build-record"),say("contract",part("contract.json",true),"package"),
       say("cases",b.record?.casesSha256,"build-record"),say("cases",part("cases.json",true),"package"),say("source",b.record?.sourceSha256,"build-record"),say("source",part("worker.js",false),"package")];
   };
   const wellFormed=(done:ReadonlyMap<string,unknown[]>)=>finished.filter((_b,i)=>(done.get("check-records")?.[i] as any)?.valid!==false);
   const conflicts=(done:ReadonlyMap<string,unknown[]>)=>new Set<string>(((done.get("compare-sources")?.[0] as any)?.conflicts??[]).map((c:any)=>c.key.split(":")[0]));
-  const accepted=(done:ReadonlyMap<string,unknown[]>)=>wellFormed(done).filter(b=>!conflicts(done).has(b.role)).map(b=>b.role);
+  const accepted=(done:ReadonlyMap<string,unknown[]>)=>wellFormed(done).filter(b=>seed(b)&&!conflicts(done).has(b.role)).map(b=>b.role);
   const order=(done:ReadonlyMap<string,unknown[]>)=>{
     const late=(done.get("compare-delivery")?.[0] as any)?.missing??[];
     return [...o.deferred,...o.planned.filter(r=>late.includes(r))].map((role,i)=>({position:i+1,text:role}));
@@ -127,7 +129,9 @@ export async function checkRound(o:Common&{planned:string[];deferred:string[];pr
   const backlog:Backlog=roles.map((role:string)=>{const b=builds.find(x=>x.role===role);
     if(o.deferred.includes(role))return {role,reason:"deferred",waited:(o.previous.find(x=>x.role===role)?.waited??0)+1};
     return {role,waited:0,reason:!b?"no-build":b.summary.outcome!=="candidate-tested"?String(b.summary.reason??"refused").slice(0,80):!ok?"check-blocked":conflicts(done).has(role)?"sources-disagree":"record-malformed"};});
-  return {mission,decisions:{eligible:ok&&finished.length?accepted(done):[],backlog}};
+  // A trial with a faulty record cannot be admitted anyway, but it means the build line itself needs attention.
+  const faulty=finished.filter(b=>!seed(b)&&(!wellFormed(done).includes(b)||conflicts(done).has(b.role))).map(b=>b.role);
+  return {mission,decisions:{eligible:ok&&finished.length?accepted(done):[],backlog,faultyTrials:faulty}};
 }
 /** Capabilities the factory missed, most urgent first, as assignments for the next plan. */
 export const gapAssignments=(gaps:Gap[])=>[...new Map(gaps.map(g=>[g.taskKind,g])).values()].map(g=>({taskKind:g.taskKind,neededFor:g.task,

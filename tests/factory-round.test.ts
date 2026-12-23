@@ -93,6 +93,10 @@ test("only builds whose record is well formed and whose sources agree reach the 
   assert.deepEqual(c.decisions.backlog,[{role:roles[1],waited:0,reason:"record-malformed"},{role:roles[2],waited:0,reason:"sources-disagree"}]);
   assert.equal(by(c.mission,"check-records").worker,"schema-check");assert.equal(by(c.mission,"write-backlog").worker,"result-integrator");
   assert.deepEqual(c.mission.gaps.map(g=>g.taskKind),["provenance-report"]);
+  // Trials get the same checks and never become eligible.
+  const trial={...build(roles[0]),role:"duration-totaller",mode:"calibration"},broken=structuredClone(trial);broken.files["worker.js"]="z";
+  const t=await check([trial],[]as string[],{deferred:[roles[0]]});assert.equal(by(t.mission,"check-records").worker,"schema-check");assert.deepEqual([t.decisions.eligible,t.decisions.faultyTrials],[[],[]]);
+  assert.deepEqual((await check([broken],[],{deferred:[roles[0]]})).decisions.faultyTrials,["duration-totaller"]);
   // A contract that differs from the seed, with a record that agrees with it.
   const swapped=build(roles[0]),contract={...seedContracts()[0],purpose:"Something else"};swapped.files["contract.json"]=JSON.stringify(contract);swapped.record!.contractSha256=contractSha256(contract);
   assert.deepEqual((await check([swapped],[roles[0]])).decisions.eligible,[]);

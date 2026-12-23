@@ -66,7 +66,7 @@ if(mode==="plan"){
   const draft={format:"eaiwork-factory-receipts-v1" as const,seq:past.length+1,run,at,prev:past.at(-1)?.hash??"0".repeat(64),
     commit:env.GITHUB_SHA??execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),workerHead:env.WORKER_HEAD??"",
     receipts:[...plan.mission.receipts,...c.mission.receipts],gaps,
-    decisions:{plan:plan.decisions,planStatus:plan.mission.status,checkStatus:c.mission.status,eligible:c.decisions.eligible,backlog:c.decisions.backlog,assignments:gapAssignments(gaps)}};
+    decisions:{plan:plan.decisions,planStatus:plan.mission.status,checkStatus:c.mission.status,eligible:c.decisions.eligible,backlog:c.decisions.backlog,faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps)}};
   const bundle:Bundle={...draft,hash:bundleHash(draft)};
   readBundles([...texts,JSON.stringify(bundle)]);
   // A blocked plan or check admits nothing, whatever the builds look like.
@@ -74,5 +74,5 @@ if(mode==="plan"){
   await writeFile(join(out,"check.json"),JSON.stringify({bundle,eligible,refused:[...plan.mission.refused,...c.mission.refused]}));
   await mkdir(join(out,"chain"));
   for(const [i,t] of [...texts,JSON.stringify(bundle)+"\n"].entries())await writeFile(join(out,"chain",String(i+1).padStart(6,"0")+".json"),t);
-  say("Factory check",{status:c.mission.status,used:used(c.mission.receipts),eligible,backlog:c.decisions.backlog,assignments:gapAssignments(gaps),bundle:bundle.hash,seq:bundle.seq,prev:bundle.prev});
+  say("Factory check",{status:c.mission.status,used:used(c.mission.receipts),eligible,backlog:c.decisions.backlog,faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps),bundle:bundle.hash,seq:bundle.seq,prev:bundle.prev});
 }
