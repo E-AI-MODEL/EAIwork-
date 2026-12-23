@@ -5,7 +5,7 @@
  * Internal use is sandboxed calculation on factory data. It is not a release in the worker registry.
  */
 import {createPublicKey} from "node:crypto";
-import {lstat,readFile,readdir} from "node:fs/promises";
+import {readdir} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {join} from "node:path";
 import {emptyOps,type OpsState,type WorkerContract} from "./registry.ts";
@@ -14,6 +14,7 @@ import {readLedger} from "./autonomy-ledger.ts";
 import {GATE_ROOT} from "./autonomy-gate.ts";
 import {canonical,contractSha256,readBuildContract,sha256,shapeProblem} from "./build-contract.ts";
 import {legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "./catalogue-builder.ts";
+import {readRegular} from "./regular-file.ts";
 import {verifyWorkerBundle} from "./worker-certificate.ts";
 
 export type FactoryWorker={
@@ -51,9 +52,8 @@ export function schemaProblem(schema:any,value:any,at="value"):string|null{
   return null;
 }
 async function read(dir:string,name:string):Promise<string>{
-  const path=join(dir,name),info=await lstat(path);
-  if(!info.isFile()||info.size>65536)throw new Error("unexpected file");
-  return readFile(path,"utf8");
+  const found=await readRegular(join(dir,name),65536);if(found===null)throw new Error("missing file");
+  return found;
 }
 const folders=async(dir:string)=>{try{return (await readdir(dir,{withFileTypes:true})).filter(d=>d.isDirectory()).map(d=>d.name).sort();}catch(e){if((e as any).code==="ENOENT")return [];throw e;}};
 const SIGNED=[
@@ -77,7 +77,7 @@ export async function loadFactoryWorkers(root:string,data=root):Promise<FactoryW
         inputProblem:v=>schemaProblem(contract.inputSchema,v),outputProblem:v=>schemaProblem(contract.outputSchema,v)});
     }catch(e){out.rejected.push({id,reason:(e as Error).message.slice(0,120)});}
   }
-  let text="";try{text=await readFile(join(data,"generated/ledger.jsonl"),"utf8");}catch(e){if((e as any).code!=="ENOENT")throw e;}
+  const text=await readRegular(join(data,"generated/ledger.jsonl"),4_194_304)??"";
   const ledger=readLedger(text),entries=text.split("\n").filter(Boolean).map(l=>JSON.parse(l));
   for(const [id,w] of Object.entries(ledger.workers)){
     if(w.status!=="active"){out.rejected.push({id,reason:w.status});continue;}

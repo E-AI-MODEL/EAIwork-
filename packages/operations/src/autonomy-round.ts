@@ -2,8 +2,7 @@
  * One round: check what exists, switch off what broke, admit or repair what passes.
  * All decisions use code from the checkout. The worker branch and the builds are data only.
  */
-import {constants} from "node:fs";
-import {mkdir,open,readdir,rm,writeFile} from "node:fs/promises";
+import {mkdir,readdir,rm,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {appendLedger,readLedger,type LedgerEvent,type LedgerState} from "./autonomy-ledger.ts";
 import {GATE_FILES,GATE_LIMITS,GATE_ROOT,judgeCandidate} from "./autonomy-gate.ts";
@@ -11,19 +10,12 @@ import {contractCases,parseCases} from "./autonomous-builder.ts";
 import {behaviourKey,canonical,contractSha256,readBuildContract,sha256} from "./build-contract.ts";
 import {checkCandidate,containerRunner,type RunCandidate} from "./isolated-candidate.ts";
 import {seedContracts} from "./seed-contracts.ts";
+import {readRegular} from "./regular-file.ts";
 import {readBundles,type Bundle} from "./factory-execution.ts";
 
 export const LEDGER="generated/ledger.jsonl",RECEIPTS="generated/receipts";
 const missing=(e:unknown)=>(e as {code?:string})?.code==="ENOENT";
-/** Check and read the same open file. Links are not followed, so a swapped path cannot slip in between. */
-async function text(path:string):Promise<string|null>{
-  let file;try{file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}catch(e){if(missing(e))return null;throw e;}
-  try{
-    const info=await file.stat();
-    if(!info.isFile()||info.size>(path.endsWith(".jsonl")?4_194_304:path.includes("/receipts/")?524_288:GATE_LIMITS.maxFileBytes))throw new Error("unexpected file");
-    return await file.readFile("utf8");
-  }finally{await file.close();}
-}
+const text=(path:string)=>readRegular(path,path.endsWith(".jsonl")?4_194_304:path.includes("/receipts/")?524_288:GATE_LIMITS.maxFileBytes);
 const names=async(dir:string)=>{try{return (await readdir(dir)).sort();}catch(e){if(missing(e))return [];throw e;}};
 async function files(dir:string):Promise<Record<string,string>|null>{
   const out:Record<string,string>={};

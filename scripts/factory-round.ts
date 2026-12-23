@@ -4,12 +4,13 @@
  */
 import {execFileSync} from "node:child_process";
 import {appendFileSync} from "node:fs";
-import {lstat,mkdir,readFile,readdir,writeFile} from "node:fs/promises";
+import {mkdir,readdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {loadBundles,loadLedger} from "../packages/operations/src/autonomy-round.ts";
 import {readLedger} from "../packages/operations/src/autonomy-ledger.ts";
 import {bundleHash,readBundles,type Bundle} from "../packages/operations/src/factory-execution.ts";
+import {readRegular} from "../packages/operations/src/regular-file.ts";
 import {loadFactoryWorkers} from "../packages/operations/src/factory-workers.ts";
 import {checkRound,gapAssignments,planRound,type Observed} from "../packages/operations/src/factory-round.ts";
 
@@ -18,10 +19,7 @@ const out=mode==="plan"?third:fourth;
 if(!["plan","check"].includes(mode)||!data||!previous||!out)throw new Error("usage: factory-round.ts plan DATA PREVIOUS OUT | check DATA PREVIOUS BUILDS OUT");
 const run=(env.GITHUB_RUN_ID??"1")+"-"+(env.GITHUB_RUN_ATTEMPT??"1"),at=new Date().toISOString(),trial=env.GITHUB_REF!=="refs/heads/main";
 const list=async(dir:string)=>readdir(dir).then(x=>x.sort(),e=>{if(e.code==="ENOENT")return [];throw e;});
-async function small(path:string):Promise<string|undefined>{
-  try{const i=await lstat(path);if(!i.isFile()||i.size>524288)throw new Error("unexpected file in artifact");return await readFile(path,"utf8");}
-  catch(e){if((e as any).code==="ENOENT")return undefined;throw e;}
-}
+const small=async(path:string)=>await readRegular(path,524_288)??undefined;
 async function observed(dir:string):Promise<Observed[]>{
   const found:Observed[]=[];
   for(const id of await list(dir)){
