@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canonical,parseBuildContract,shapeProblem} from "../packages/operations/src/build-contract.ts";
-import {autonomousAssignments,buildCandidate,contractCases,generateInputs,parseCases} from "../packages/operations/src/autonomous-builder.ts";
+import {autonomousAssignments,buildCandidate,contractCases,generateInputs,normalizeModule,parseCases} from "../packages/operations/src/autonomous-builder.ts";
 import {checkCandidate,readObservations,runInContainer,sourceProblem,type RunCandidate} from "../packages/operations/src/isolated-candidate.ts";
 
 const contract=parseBuildContract(JSON.stringify({
@@ -54,6 +54,15 @@ test("a tester that breaks the contract, or crashes on new input, provides no ca
   const fragile=second.replace("  return","  if (seen.size > 2) return input.missing.field;\n  return");
   const crash=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(fragile),code(second)]),run:inProcess});
   assert.match(crash.record.caseAttempts[0],/crashes on a new input/);assert.equal(crash.record.outcome,"candidate-tested");
+});
+test("only the module wrapper is repaired; forbidden code stays refused",()=>{
+  const want="export function run(input) {\n  return { count: 1 };\n}\n",body="\n  return { count: 1 };\n}";
+  for(const form of ["function run(input) {"+body,"export default function run(input) {"+body,"const run = (input) => {"+body,"export const run = input => {"+body,
+    "function run(input) {"+body+"\nmodule.exports = { run };","function run(input) {"+body+"\nexport default run;","```js\nfunction run(input) {"+body+"\n```"])
+    assert.equal(normalizeModule(form).replace(/\};?\n$/,"}\n"),want,form);
+  assert.match(normalizeModule("function run({ ids }) {"+body),/^export function run\(input\) \{\n  const \{ ids \} = input;/);
+  assert.equal(sourceProblem(normalizeModule("import fs from 'fs';\nfunction run(input) {"+body)),"imports");
+  assert.equal(sourceProblem(normalizeModule("function other(input) {"+body)),"one-export-run-input");
 });
 test("two versions that disagree produce no candidate",async()=>{
   const b=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(table)]),run:inProcess});
