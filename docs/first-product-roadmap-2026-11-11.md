@@ -57,7 +57,7 @@ Gericht vergeleken met de actieve ontwikkeltak via GitHub-commitvergelijkingen (
 - #28 heeft één extra documentatiecommit; niet alle branchkoppen zijn exacte voorouders van de huidige tak.
 - De actuele Codeworker- en dashboardwijzigingen zijn uitgebreid gewijzigd. Daarom **geen automatische bulkmerge** van de oude aftakkingen.
 
-Deze inventaris is geen bewijs dat de afgetakte wijzigingen veilig geïntegreerd kunnen worden. Besluiten volgen na gerichte diff-review en tests. Er is geen toestemming om automatisch naar `main` te mergen.
+Deze inventaris is geen bewijs dat de afgetakte wijzigingen veilig geïntegreerd kunnen worden. Besluiten volgen na gerichte diff-review en tests. Er is geen toestemming om automatisch naar `main` te mergen. (Sinds voorstel [0002](../proposals/0002-autonomous-workers.md) geldt een beperkte uitzondering voor zelfstandig gebouwde workers.)
 
 ## Wat de eerste proef nog niet bewijst
 

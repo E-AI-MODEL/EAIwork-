@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,existsSync,readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {WORKER_BLUEPRINTS} from "../packages/operations/src/catalog.ts";
 import {catalogueRecipeIds,legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "../packages/operations/src/catalogue-builder.ts";
@@ -39,6 +39,8 @@ const features=[
     scope:"Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge."},
   {name:"Contract drafter and seed contracts",file:"packages/operations/src/contract-drafter.ts",test:"tests/contract-drafter.test.ts",
     scope:"Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation."},
+  {name:"Autonomous loop",file:"packages/operations/src/autonomy-round.ts",test:"tests/autonomy-round.test.ts",
+    scope:"Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;
@@ -70,6 +72,11 @@ function roleStorage(id:string,inventory:ReturnType<typeof candidateRows>){
   return link?"[Linked component]("+link.module+")":"Design · recipe needed";
 }
 
+/** Folder names only. The ledger test checks that each folder is explained by a recorded round. */
+function autonomousRows(){
+  const dir=new URL("generated/workers/",root);
+  return existsSync(dir)?readdirSync(dir).filter(n=>/^[a-z0-9-]+$/.test(n)).sort():[];
+}
 export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,root),"utf8")){
   const keep=features.map(f=>{
     if(!read(f.file).trim()||!read(f.test).trim())throw new Error("empty README reference: "+f.name);
@@ -102,6 +109,8 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     "",
     "**Worker catalogue:** "+links.length+" of "+WORKER_BLUEPRINTS.length+
       " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. The checkout stores "+inventory.modern.size+" current factory role packages and "+inventory.legacy.size+" earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.",
+    "",
+    "**Built autonomously:** "+(autonomousRows().map(id=>"["+id+"](generated/workers/"+id+"/)").join(", ")||"none on this branch yet")+". They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).",
     "",
     "The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.",
     "",

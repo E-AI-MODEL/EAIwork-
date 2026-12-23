@@ -56,7 +56,9 @@ Legacy events without an explicit registered `source_ref` do not corroborate, ev
 - The container receives inputs only. Expected answers stay in the host process, so a candidate cannot see or report its own test result.
 - The gate (`packages/operations/src/autonomy-gate.ts`) contains no model and re-establishes everything from the bytes. A passed gate is a code test. It never yields the evidence status `proven`, and it grants no runtime, publication or production rights.
 - A candidate may add only four files in its own folder. Workflows, the gate, its refused set and existing workers are out of reach. `conformance/gate/refused.json` holds 40 rejection cases that CI runs in real containers.
-- The build and gate jobs have read-only repository access. Admission also needs the exact switch value `true`.
+- Building and planning have read-only repository access. One separate job can write. It runs only from `main` by schedule or manual start, uses code from that checkout, and treats the worker branch and all builds as data. It judges every build again and needs the exact switch value `true`.
+- That job pushes without force to `autonomy/workers` and `main`. Unexpected files, file types or ledger gaps stop it. Its token cannot change workflows. Limits are in `proposals/0002-autonomous-workers.md`.
+- The ledger is hash-chained but has no separate witness. Anyone who can push to the worker branch can replace it.
 - Not covered: a compromised Docker daemon or runner, a contract that is wrong or misleading, and model names in a stored build record, which are self-reported until they are bound to the workflow run.
 
 Other sensitive areas: token handling, evidence provenance, log integrity, request-size limits, source-handle scope, provider-side session reuse and injection through evidence text.

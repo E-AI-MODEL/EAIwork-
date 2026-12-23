@@ -133,7 +133,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Zet het journaal terug op een nieuw pad
+        id: restore
+        # GitHub sometimes lists a fresh artifact a few seconds late. One later try; then it still fails.
+        continue-on-error: true
         if: steps.first_public.outputs.count != '0'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: public-rehearsal-checkpoint
+          path: ${{ runner.temp }}/restored-journal
+      - name: Wacht kort als GitHub het journaal nog niet kent
+        if: steps.restore.outcome == 'failure'
+        run: sleep 30
+      - name: Zet het journaal terug, tweede en laatste poging
+        if: steps.restore.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: public-rehearsal-checkpoint

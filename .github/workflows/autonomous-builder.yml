@@ -1,6 +1,7 @@
 name: autonomous-builder
-# Models write a contract, code and test cases. The result is stored as data only:
-# this workflow has no write access and nothing here merges or activates a worker.
+# Models write contracts, code and an independent second version. Only the last job can write, only on
+# main's own schedule or a manual start, and only when a person has set AUTONOMY_ENABLED to true.
+# It stores workers on autonomy/workers and promotes a tested set to main. See proposal 0002.
 on:
   pull_request:
     paths:
@@ -20,9 +21,19 @@ on:
       - 'scripts/autonomy-gate.ts'
       - 'conformance/gate/**'
       - 'tests/autonomy-gate.test.ts'
+      - 'packages/operations/src/autonomy-*.ts'
+      - 'scripts/autonomy-*'
+      - 'tests/autonomy-*'
+      - 'generated/**'
   schedule:
-    - cron: '47 2 * * *'
-  workflow_dispatch: {}
+    # Several chances: GitHub skips many scheduled runs. Extra rounds find nothing new and change nothing.
+    - cron: '47 2,8,14,20 * * *'
+  workflow_dispatch:
+    inputs:
+      resume:
+        description: Worker name to try again after three failed repairs, or "promotion" after an undone promotion
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -43,29 +54,34 @@ jobs:
           EAI_DOCKER_SMOKE: "1"
         run: |
           set -euo pipefail
-          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts tests/contract-drafter.test.ts | tee isolation.tap
+          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts tests/contract-drafter.test.ts tests/autonomy-round.test.ts | tee isolation.tap
           grep -q '^# skipped 0$' isolation.tap
           grep -q '^# fail 0$' isolation.tap
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Plan only what is missing or broken
+        id: plan
+        run: |
+          set -euo pipefail
+          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
+          node scripts/autonomy-round.ts plan "$RUNNER_TEMP/workers"
   build:
-    needs: sandbox
+    needs: [sandbox, plan]
     # Code from a fork never reaches the model run.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix:
-        # All six seed contracts and two open roles per round. Every job stands alone.
-        include:
-          - { id: calibration, mode: calibration, offset: 0 }
-          - { id: seed-1, mode: seed, offset: 0 }
-          - { id: seed-2, mode: seed, offset: 1 }
-          - { id: seed-3, mode: seed, offset: 2 }
-          - { id: seed-4, mode: seed, offset: 3 }
-          - { id: seed-5, mode: seed, offset: 4 }
-          - { id: seed-6, mode: seed, offset: 5 }
-          - { id: catalogue-1, mode: catalogue, offset: 0 }
-          - { id: catalogue-2, mode: catalogue, offset: 1 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -101,9 +117,10 @@ jobs:
           ID: ${{ matrix.id }}
           RUN: ${{ github.run_number }}
           OFFSET: ${{ matrix.offset }}
+          ROLE: ${{ matrix.role }}
         run: |
           set -euo pipefail
-          node scripts/autonomous-build.ts "$MODE" "$((RUN + OFFSET))" "$RUNNER_TEMP/build"
+          node scripts/autonomous-build.ts "$MODE" "$((RUN + OFFSET))" "$RUNNER_TEMP/build" "$ROLE"
           { echo "## $MODE"; echo '```json'; cat "$RUNNER_TEMP/build/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # A green check only means the run finished, so show the outcome itself. Fixed codes, no generated text.
           echo "::notice title=Build $ID::$(jq -c '{role,outcome,reason,contractAttempts,caseAttempts,codeAttempts,models,drafter}' "$RUNNER_TEMP/build/summary.json")"
@@ -114,23 +131,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   gate:
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        # All six seed contracts and two open roles per round. Every job stands alone.
-        include:
-          - { id: calibration, mode: calibration, offset: 0 }
-          - { id: seed-1, mode: seed, offset: 0 }
-          - { id: seed-2, mode: seed, offset: 1 }
-          - { id: seed-3, mode: seed, offset: 2 }
-          - { id: seed-4, mode: seed, offset: 3 }
-          - { id: seed-5, mode: seed, offset: 4 }
-          - { id: seed-6, mode: seed, offset: 5 }
-          - { id: catalogue-1, mode: catalogue, offset: 0 }
-          - { id: catalogue-2, mode: catalogue, offset: 1 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -158,3 +164,50 @@ jobs:
           path: ${{ runner.temp }}/verdict.json
           if-no-files-found: error
           retention-days: 90
+  round:
+    needs: [sandbox, plan, build]
+    # A failed build job is a missing build, not a reason to skip healing.
+    if: >-
+      !cancelled() && needs.sandbox.result == 'success' && needs.plan.result == 'success' &&
+      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    concurrency:
+      group: autonomy-round
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - name: Undo the last promotion if main no longer passes its tests
+        id: guard
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/autonomy-publish.sh guard -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: autonomous-build-*
+          path: ${{ runner.temp }}/builds
+      - name: Heal, judge again and record
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          RESUME: ${{ inputs.resume }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/builds"
+          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
+          node scripts/autonomy-round.ts round "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds"
+      - name: Store on the worker branch and promote at most once a day
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/autonomy-publish.sh store "$RUNNER_TEMP/workers"
+          bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers"

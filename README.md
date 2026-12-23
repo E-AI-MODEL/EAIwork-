@@ -41,9 +41,12 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Autonomous worker builder | One local model writes code for a contract, another writes its own version without seeing it, and both must agree on generated inputs. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker. | [Code](packages/operations/src/autonomous-builder.ts) · [Tests](tests/autonomous-builder.test.ts) |
 | Autonomy gate (trial) | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
 | Contract drafter and seed contracts | Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation. | [Code](packages/operations/src/contract-drafter.ts) · [Tests](tests/contract-drafter.test.ts) |
+| Autonomous loop | Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
+
+**Built autonomously:** none on this branch yet. They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
