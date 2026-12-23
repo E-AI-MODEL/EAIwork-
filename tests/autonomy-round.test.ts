@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {appendLedger,readLedger} from "../packages/operations/src/autonomy-ledger.ts";
@@ -95,6 +95,8 @@ test("the ledger refuses edits, gaps and events that its rules do not allow",asy
   assert.throws(()=>appendLedger(text,{type:"worker.admitted",role:"new-role",subject,run:"1",status:"proven"} as any,at),/unknown event/);
   const off=appendLedger(text,{type:"worker.failed",role:"schema-check",sourceSha256:subject.sourceSha256,reason:"x"},at);
   assert.throws(()=>appendLedger(off,{type:"worker.repaired",role:"schema-check",subject:{...subject,contractSha256:"0".repeat(64)},run:"1"},at),/contract changed/);
+  const ledger=join(d.data,LEDGER);rmSync(ledger);writeFileSync(join(d.dir,"elsewhere"),text);symlinkSync(join(d.dir,"elsewhere"),ledger);
+  await assert.rejects(loadLedger(d.data),/ELOOP/);rmSync(ledger);writeFileSync(ledger,text);
   mkdirSync(join(d.data,"generated/workers/extra"),{recursive:true});await assert.rejects(go(d.data,b),/unexplained worker folder/);
 });
 

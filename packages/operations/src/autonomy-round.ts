@@ -2,7 +2,8 @@
  * One round: check what exists, switch off what broke, admit or repair what passes.
  * All decisions use code from the checkout. The worker branch and the builds are data only.
  */
-import {lstat,mkdir,readFile,readdir,rm,writeFile} from "node:fs/promises";
+import {constants} from "node:fs";
+import {mkdir,open,readdir,rm,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {appendLedger,readLedger,type LedgerEvent,type LedgerState} from "./autonomy-ledger.ts";
 import {GATE_FILES,GATE_LIMITS,GATE_ROOT,judgeCandidate} from "./autonomy-gate.ts";
@@ -13,12 +14,14 @@ import {seedContracts} from "./seed-contracts.ts";
 
 export const LEDGER="generated/ledger.jsonl";
 const missing=(e:unknown)=>(e as {code?:string})?.code==="ENOENT";
+/** Check and read the same open file. Links are not followed, so a swapped path cannot slip in between. */
 async function text(path:string):Promise<string|null>{
+  let file;try{file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}catch(e){if(missing(e))return null;throw e;}
   try{
-    const info=await lstat(path);
+    const info=await file.stat();
     if(!info.isFile()||info.size>(path.endsWith(".jsonl")?4_194_304:GATE_LIMITS.maxFileBytes))throw new Error("unexpected file");
-    return await readFile(path,"utf8");
-  }catch(e){if(missing(e))return null;throw e;}
+    return await file.readFile("utf8");
+  }finally{await file.close();}
 }
 const names=async(dir:string)=>{try{return (await readdir(dir)).sort();}catch(e){if(missing(e))return [];throw e;}};
 async function files(dir:string):Promise<Record<string,string>|null>{
