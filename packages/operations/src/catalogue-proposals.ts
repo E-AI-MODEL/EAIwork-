@@ -26,12 +26,13 @@ const plain=new RegExp(plainPattern,"u");
 const identifierPattern="^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$";
 const identifier=new RegExp(identifierPattern,"u");
 const plainField={type:"string",minLength:3,maxLength:180,pattern:plainPattern};
+const novelTextField={...plainField,maxLength:100};
 const identifierField={type:"string",minLength:3,maxLength:60,pattern:identifierPattern};
 const known=()=>workerCatalog();
 const knownIds=()=>known().map(r=>r.id);
 const unique=(values:string[])=>[...new Set(values)];
 export const catalogueSpecificationSchema=()=>({type:"object",properties:Object.fromEntries(fields.map(k=>[k,plainField])),required:[...fields],additionalProperties:false});
-export const novelRoleSchema=()=>({type:"object",properties:{roleId:identifierField,taskKind:identifierField,name:plainField,group:{enum:groups},parentRole:{enum:unique(["none",...knownIds()])},supportsRole:{enum:knownIds()},specialization:plainField,reason:plainField,inputShape:plainField,outputShape:plainField,check:plainField,overlapRole:{enum:unique(["none",...knownIds()])},difference:plainField},required:[...novelFields],additionalProperties:false});
+export const novelRoleSchema=()=>({type:"object",properties:{roleId:identifierField,taskKind:identifierField,name:novelTextField,group:{enum:groups},parentRole:{enum:unique(["none",...knownIds()])},supportsRole:{enum:knownIds()},specialization:novelTextField,reason:novelTextField,inputShape:novelTextField,outputShape:novelTextField,check:novelTextField,overlapRole:{enum:unique(["none",...knownIds()])},difference:novelTextField},required:[...novelFields],additionalProperties:false});
 
 /** Fixed diagnostics only. Never include generated text or arbitrary field names in errors. */
 export class CatalogueProposalError extends Error {
@@ -54,9 +55,9 @@ function flatObject(content:string,expected:readonly string[],max:number){
   while(true){ws();if(content[cursor]==="}")break;const key=string();if(seen.has(key))reject("duplicate-field");seen.add(key);ws();if(content[cursor++]!==":")reject("string-object-required");string();ws();if(content[cursor]==="}")break;if(content[cursor++]!==",")reject("string-object-required");}
   return obj as Record<string,string>;
 }
-function validatePlain(key:string,value:string){
+function validatePlain(key:string,value:string,max=180){
   const length=[...value].length;
-  if(length<3||length>180||value.trim().length<3)reject(key+":length-3-to-180");
+  if(length<3||length>max||value.trim().length<3)reject(key+":length-3-to-"+max);
   if(!plain.test(value))reject(key+":plain-text-required");
   if(/(?:https?:\/\/|www\.)/iu.test(value))reject(key+":url-not-allowed");
 }
@@ -68,7 +69,7 @@ export function parseCatalogueSpecification(content:string):Specification{
 export function parseNovelRole(content:string,reserved:readonly {roleId:string;taskKind:string;name:string}[]=[]):NovelRoleSpecification{
   const obj=flatObject(content,novelFields,4500);
   for(const k of ["roleId","taskKind"]){if(obj[k].length<3||obj[k].length>60||!identifier.test(obj[k]))reject(k+":slug-required");}
-  for(const k of ["name","specialization","reason","inputShape","outputShape","check","difference"])validatePlain(k,obj[k]);
+  for(const k of ["name","specialization","reason","inputShape","outputShape","check","difference"])validatePlain(k,obj[k],100);
   if(!groups.includes(obj.group))reject("group:unknown");
   const ids=knownIds();for(const k of ["parentRole","overlapRole"]){if(obj[k]!=="none"&&!ids.includes(obj[k]))reject(k+":unknown-catalogue-role");}
   if(!ids.includes(obj.supportsRole))reject("supportsRole:unknown-catalogue-role");
@@ -113,10 +114,10 @@ async function verifyModel(){
   const {models}=await tagResponse.json();
   if(!Array.isArray(models)||!models.some(x=>x.name===model&&String(x.digest).replace(/^sha256:/,"")==="f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"))throw new Error("local model digest does not match approved model");
 }
-const textRules="Use single-line plain text, 3 to 180 characters per descriptive field. No braces, angle brackets, backticks, backslashes, URLs, code or commands. Describe input and output in words, not JSON.";
-function request<T>(operation:"plan"|"revision",description:string,format:object,system:string,parse:(s:string)=>T,tokens:number,ctx:number){
- return requestWithRepair((attempt,issue)=>ollamaChat({host:"http://127.0.0.1:11434",model,signal:AbortSignal.timeout(120_000),maxResponseBytes:16384,operation,attempt},
- {model,stream:false,format,options:{temperature:0,num_predict:tokens,num_ctx:ctx},messages:[{role:"system",content:system+" "+textRules+(issue?" Previous response rejected: "+issue+". Return one corrected complete object.":"")},{role:"user",content:description}]},parse));
+const textRules=(max:number)=>"Use single-line plain text, 3 to "+max+" characters per descriptive field. Prefer short phrases. No braces, angle brackets, backticks, backslashes, URLs, code or commands. Describe input and output in words, not JSON.";
+function request<T>(operation:"plan"|"revision",description:string,format:object,system:string,parse:(s:string)=>T,tokens:number,ctx:number,max=180,timeout=120_000){
+ return requestWithRepair((attempt,issue)=>ollamaChat({host:"http://127.0.0.1:11434",model,signal:AbortSignal.timeout(timeout),maxResponseBytes:16384,operation,attempt},
+ {model,stream:false,format,options:{temperature:0,num_predict:tokens,num_ctx:ctx},messages:[{role:"system",content:system+" "+textRules(max)+(issue?" Previous response rejected: "+issue+". Return one corrected complete object.":"")},{role:"user",content:description}]},parse));
 }
 /** Fixed local endpoint/model. Public catalogue fields only, no repo data or arbitrary URL. */
 export async function proposeCatalogueSpecification(round:number){
@@ -130,8 +131,8 @@ export async function proposeCatalogueSpecification(round:number){
 /** A separate discovery track; proposes no code and grants no authority. */
 export async function proposeNewCatalogueRole(round:number){
   if(!Number.isSafeInteger(round)||round<1)throw new Error("invalid build round");await verifyModel();
-  const existing=known().map(r=>({roleId:r.id,taskKind:r.taskKinds[0],name:r.name,group:r.group}));
+  const existing=known().map(r=>r.id+":"+r.taskKinds[0]+":"+r.group).join("\n");
   const system="Return exactly the thirteen required string fields. Propose a genuinely different narrow role, not a renaming. roleId is a unique lower-case hyphenated slug and taskKind a lower-case hyphenated slug, 3 to 60 characters. group is one listed group. parentRole and overlapRole are an existing role ID or none. supportsRole is an existing role ID that benefits directly. reason names the missing capability or concrete work step. A shared task kind is permitted if the role contributes a different operation or scale. Name the closest overlap and explain how your candidate differs. No external actions or requested permissions. Specify a concrete local test.";
-  const role=await request("plan","Suggest one concrete new capability not covered by this public catalogue and name the existing role it helps. Existing roles: "+JSON.stringify(existing),novelRoleSchema(),system,parseNovelRole,900,4096);
+  const role=await request("plan","Suggest one concrete new capability not covered by this public catalogue and name the existing role it helps. Existing roles: "+existing,novelRoleSchema(),system,parseNovelRole,600,3072,100,240_000);
   return {...novelRoleProposal(round,role),model};
 }
