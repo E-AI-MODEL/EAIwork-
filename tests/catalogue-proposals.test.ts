@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {nextCatalogueAssignment,parseCatalogueSpecification,parseNovelRole,novelRoleProposal,parseNovelSeed,novelSeedRecord,parseNovelDetail,requestWithRepair,catalogueSpecificationSchema,CatalogueProposalError} from "../packages/operations/src/catalogue-proposals.ts";
+import {nextCatalogueAssignment,parseCatalogueSpecification,parseNovelRole,novelRoleProposal,parseNovelSeed,novelSeedRecord,parseNovelDetail,requestWithRepair,catalogueSpecificationSchema,CatalogueProposalError,proposalOutcome} from "../packages/operations/src/catalogue-proposals.ts";
+import {OllamaOutputError} from "../packages/gateway/src/ollama-chat.ts";
 test("catalogue build rounds rotate across missing roles without executing a proposal",()=>{
   const first=nextCatalogueAssignment(1);
   assert.ok(first.outstanding>30);
@@ -74,4 +75,11 @@ test("novel seed is retained as inert discovery, and invalid or incomplete detai
  assert.throws(()=>parseNovelDetail(JSON.stringify({...detail,check:"x"})),/check:length-3-to-75/);
  assert.throws(()=>parseNovelRole(JSON.stringify(seed)),/missing/);
  assert.equal(novelRoleProposal(7,{...record.role,...parseNovelDetail(JSON.stringify(detail))}).dedupeKey,record.dedupeKey);
+});
+test("a refused proposal is a recorded outcome; a broken run still fails",async()=>{
+  assert.deepEqual(await proposalOutcome(async()=>1),{valid:true,value:1});
+  assert.deepEqual(await proposalOutcome(async()=>{throw new CatalogueProposalError("repair-exhausted:example:plain-text-required");}),{valid:false,issue:"repair-exhausted:example:plain-text-required"});
+  assert.deepEqual(await proposalOutcome(async()=>{throw new OllamaOutputError("incomplete-response");}),{valid:false,issue:"incomplete-response"});
+  for(const message of ["fetch failed","Ollama HTTP 500","local model digest does not match approved model"])
+    await assert.rejects(proposalOutcome(async()=>{throw new Error(message);}),new RegExp(message));
 });
