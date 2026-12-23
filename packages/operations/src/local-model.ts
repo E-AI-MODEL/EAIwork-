@@ -11,7 +11,7 @@ export const LOCAL_MODELS={
   tester:{name:"gemma3:4b",digest:"68ceab7e468a"},
 } as const;
 
-export async function localAuthor(pin:{name:string;digest:string}):Promise<Author>{
+export async function localAuthor(pin:{name:string;digest:string},round=1):Promise<Author>{
   const response=await fetch(host+"/api/tags",{redirect:"error",signal:AbortSignal.timeout(5000)});
   if(!response.ok)throw new Error("local model inventory unavailable");
   const {models}=await response.json() as {models?:{name:string;digest:string}[]};
@@ -22,7 +22,8 @@ export async function localAuthor(pin:{name:string;digest:string}):Promise<Autho
     try{
       return await ollamaChat({host,model:pin.name,signal:AbortSignal.timeout(900_000),maxResponseBytes:65536,operation:"code",attempt},
         // The first try is repeatable; a retry with the same settings would mostly repeat the mistake.
-        {model:pin.name,stream:false,format:format??"json",options:{temperature:attempt===1?0:0.4,seed:attempt,num_predict:1800,num_ctx:8192},
+        // The round is part of the seed, so another night tries something else for the same contract.
+        {model:pin.name,stream:false,format:format??"json",options:{temperature:attempt===1?0:0.4,seed:round*10+attempt,num_predict:1800,num_ctx:8192},
           messages:[{role:"system",content:system},{role:"user",content:user}]},s=>s);
     }catch(e){
       // Unusable output is an attempt that failed. Transport and HTTP errors still stop the run.

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canonical,shapeProblem} from "../packages/operations/src/build-contract.ts";
-import {compilePlan,draftContractInSteps,jsonSchema} from "../packages/operations/src/contract-drafter.ts";
+import {compilePlan,draftContractInSteps,jsonSchema,partOf} from "../packages/operations/src/contract-drafter.ts";
 import {seedContracts} from "../packages/operations/src/seed-contracts.ts";
 import {autonomousAssignments,buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
 import {checkFaults,pickInputs} from "../packages/operations/src/fault-check.ts";
@@ -16,9 +16,15 @@ const asker=(answers:unknown[],log:any[]=[])=>async(r:any)=>{log.push(r);return 
 
 test("a contract is drafted in steps, and the second calculation does not see the first",async()=>{
   const log:any[]=[],d=await draftContractInSteps(assignment,asker([plan,{examples},again()],log));
-  assert.equal(d.contract.role,"claim-extractor");assert.equal(d.contract.examples.length,6);assert.deepEqual(d.contract.requestedPermissions,[]);
+  assert.match(d.contract.role,/^claim-extractor-part-[a-f0-9]{8}$/);assert.equal(d.contract.taskKind,"claim-extract-part");assert.equal(d.contract.examples.length,6);assert.deepEqual(d.contract.requestedPermissions,[]);
   assert.match(d.contract.purpose,/Count the given statements/);
   assert.ok(!log[2].user.includes("withDigit"));assert.ok(!log[2].user.includes("working"));
+});
+test("a narrow rule never takes the name of a whole catalogue role",()=>{
+  const a=partOf(assignment,"rule one"),b=partOf(assignment,"rule two");
+  assert.notEqual(a.role,b.role);assert.match(a.purpose,/^Part of claim-extractor\. rule one$/);
+  const roles=new Set(autonomousAssignments().map(x=>x.role));for(const x of autonomousAssignments())assert.ok(!roles.has(partOf(x,"r").role));
+  assert.ok(partOf({...assignment,role:"a".repeat(60)},"r").role.length<=60);
 });
 test("only examples with two equal answers remain; too few means refusal",async()=>{
   const slip=(n:number)=>again((o,i)=>i<n?{...o,count:o.count+1}:o);

@@ -8,7 +8,7 @@
  * Step 3 removes slips, not a shared misunderstanding: it is the same model twice. The strict parser
  * and two independent implementations still decide later whether anything is built.
  */
-import {BuildContractError,LIMITS,canonical,parseBuildContract,shapeProblem,type Ask,type Assignment,type BuildContract,type KnownContract,type Shape} from "./build-contract.ts";
+import {BuildContractError,LIMITS,canonical,parseBuildContract,sha256,shapeProblem,type Ask,type Assignment,type BuildContract,type KnownContract,type Shape} from "./build-contract.ts";
 
 const SCALAR=["integer","text","flag","choice"] as const,KINDS=[...SCALAR,"integer-list","text-list","record-list"] as const;
 const name={type:"string",pattern:"^[a-z][A-Za-z0-9]{0,29}$"},choices={type:"array",items:{type:"string"},maxItems:6};
@@ -51,6 +51,13 @@ function fields(list:unknown,at:string,flat=false):Shape{
   return {type:"object",properties};
 }
 const json=(content:string,at:string):any=>{try{return JSON.parse(content);}catch{return refuse(at+":non-json");}};
+/**
+ * A model's narrow rule never takes the name of the whole catalogue role. "Texts differ" is not a
+ * contradiction review, however well the code is tested, so the worker is registered as a part.
+ */
+export const partOf=(assignment:Assignment,rule:string):Assignment=>({
+  role:assignment.role.slice(0,46).replace(/-+$/,"")+"-part-"+sha256(rule).slice(0,8),
+  taskKind:assignment.taskKind.slice(0,54).replace(/-+$/,"")+"-part",purpose:("Part of "+assignment.role+". "+rule).slice(0,300)});
 /** Fixed code owns every limit. The model only chooses names, kinds and one sentence. */
 export function compilePlan(content:string):{rule:string;input:Shape;output:Shape}{
   const v=json(content,"plan");
@@ -61,6 +68,7 @@ const PLAN=[
   "Design one very small worker: a pure calculation on its input. Return the rule and the fields of input and output.",
   "rule: one exact English sentence of at most 30 words that fully decides the output. Say how ties, order and duplicates are handled.",
   "Good rules count, add up, compare, filter, sort or join given values. No judgement of meaning, no files, web, dates or chance.",
+  "Name outputs literally after what is calculated, such as equal, count or missing. Equal text does not show agreement, quality or truth.",
   "kind is integer, text, flag, choice, integer-list, text-list or record-list. choices only for choice, columns only for record-list; otherwise empty lists.",
   "Use 1 or 2 input fields and 1 or 2 output fields with camelCase names.",
 ].join("\n");
@@ -91,7 +99,7 @@ export async function draftContractInSteps(assignment:Assignment,ask:Ask,known:r
       if(agreed.length<LIMITS.examplesMin)refuse("examples:agreed-"+agreed.length+"-of-"+usable.length);
       const contract=parseBuildContract(JSON.stringify({input:plan.input,output:plan.output,refusals:[],
         examples:agreed.map((e:any,i:number)=>({name:"example "+(i+1),input:e.input,output:e.output}))}),
-        {...assignment,purpose:(assignment.purpose+". "+plan.rule).slice(0,300)},known);
+        partOf(assignment,plan.rule),known);
       return {contract,attempts:[...attempts,"accepted:agreed-"+agreed.length+"-of-"+usable.length]};
     }catch(e){
       if(!(e instanceof BuildContractError))throw e;

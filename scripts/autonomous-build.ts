@@ -22,7 +22,7 @@ if(!["calibration","seed","catalogue"].includes(mode)||!/^[1-9][0-9]{0,8}$/.test
   throw new Error("usage: autonomous-build.ts calibration|seed|catalogue ROUND OUT");
 await mkdir(out,{mode:0o700});
 const save=(name:string,value:string)=>writeFile(join(out,name),value,{flag:"wx"});
-const writer=await localAuthor(LOCAL_MODELS.writer),tester=await localAuthor(LOCAL_MODELS.tester);
+const writer=await localAuthor(LOCAL_MODELS.writer,Number(round)),tester=await localAuthor(LOCAL_MODELS.tester,Number(round));
 const summary:Record<string,unknown>={mode,round:Number(round)};
 let contract:BuildContract|null=null;
 if(mode==="calibration")contract=calibration();
@@ -30,7 +30,7 @@ else if(mode==="seed"){const seeds=seedContracts();contract=seeds[(Number(round)
 else{
   const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
-  const drafter=await localAuthor(LOCAL_MODELS.drafter);
+  const drafter=await localAuthor(LOCAL_MODELS.drafter,Number(round));
   try{const drafted=await draftContractInSteps(assignment,drafter.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
   catch(e){if(!(e instanceof BuildContractError))throw e;Object.assign(summary,{outcome:"refused",reason:"contract:"+e.issue});}
 }

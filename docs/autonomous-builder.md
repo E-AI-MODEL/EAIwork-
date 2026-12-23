@@ -15,6 +15,8 @@ Onvolledige, tegenstrijdige en dubbele contracten worden geweigerd. Een rol die 
 
 `contract-drafter.ts` laat een groter lokaal model (`qwen2.5-coder:7b`) het contract in drie stappen maken. Eerst kiest het één smalle regel en een platte lijst velden; vaste code maakt daar de vormen en grenzen van. Daarna rekent het voorbeelden uit. Tot slot beantwoordt het dezelfde invoer opnieuw zonder de eerste antwoorden te zien. Alleen gelijke antwoorden blijven over. Dat haalt rekenfouten weg, maar geen misverstand dat het model twee keer heeft.
 
+Zo'n worker krijgt een naam als `contradiction-reviewer-part-1a2b3c4d` en neemt nooit de catalogusrol zelf in. In de eerste proef noemde het model een vergelijking van twee teksten namelijk een controle op tegenspraak. De code was goed getest, maar de naam beloofde te veel. De poort toetst code tegen het contract; of het contract zinvol is, blijft een aparte vraag.
+
 **Startvoorraad.** `seed-contracts.ts` bevat zes contracten die met de hand zijn geschreven, zonder code. Elk contract dekt één mechanisch deel van een catalogusrol, niet de hele rol. De controle op tegenspraak vindt bijvoorbeeld ongelijke waarden, geen tegenspraak in betekenis.
 
 Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inhoudelijk kloppen.
