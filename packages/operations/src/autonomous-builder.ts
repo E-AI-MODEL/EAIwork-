@@ -71,12 +71,26 @@ const WRITER=[
   "It has exactly one export: export function run(input) { ... } at the start of a line. Helper functions and constants are allowed.",
   "run returns a value that fits the output shape exactly. Input already fits the input shape. Do not change the input.",
   'For an input that breaks a rule shown under refusals: throw new Error("invalid input").',
+  'The form, for another task: {"code":"export function run(input) {\\n  const longest = input.words.reduce((a, w) => Math.max(a, w.length), 0);\\n  return { longest };\\n}"}',
   "Solve the general rule; do not list the examples. No imports, dates, randomness, promises, classes, console or global objects.",
 ].join("\n");
+
+/**
+ * Bring the module wrapper into the one accepted form. Small models often know the calculation but
+ * vary the export line. Only the wrapper changes, and every check still runs on the result.
+ */
+export function normalizeModule(code:string):string{
+  let s=code.replace(/\r\n?/g,"\n").trim().replace(/^```[a-z]*\n/,"").replace(/\n```$/,"");
+  s=s.replace(/^[ \t]*(?:module\.exports\s*=\s*(?:run|\{\s*run\s*\})|exports\.run\s*=\s*run|export\s+default\s+run|export\s*\{\s*run(?:\s+as\s+default)?\s*\})\s*;?[ \t]*$/gm,"");
+  const head=/^[ \t]*(?:export\s+)?(?:default\s+)?(?:function\s+run\s*\(\s*(input|\{[\w\s,]*\})\s*\)|(?:const|let|var)\s+run\s*=\s*\(?\s*(input|\{[\w\s,]*\})\s*\)?\s*=>)\s*\{/m;
+  s=s.replace(head,(_m,a,b)=>{const given=a??b;return "export function run(input) {"+(given==="input"?"":"\n  const "+given+" = input;");});
+  return s.trim()+"\n";
+}
 
 const HINTS:Record<string,string>={
   "source:one-export-run-input":"the module must contain exactly one export, written as: export function run(input) {",
   "source:unstable-result":"dates, randomness and locale functions are not allowed",
+  "run:load":"the code does not parse as plain JavaScript; do not use type annotations",
   "source:module-state":"do not use let or var outside a function",
 };
 
@@ -124,8 +138,9 @@ async function write(author:Author,contract:BuildContract,cases:Case[],open:numb
     let source:string;
     try{
       const {code}=jsonObject(answer,["code"]);
-      const problem=sourceProblem(code);if(problem)throw new Refused("source:"+problem);
-      source=(code as string).trim()+"\n";
+      if(typeof code!=="string")throw new Refused("code:string-required");
+      source=normalizeModule(code);
+      const problem=sourceProblem(source);if(problem)throw new Refused("source:"+problem);
     }catch(e){if(!(e instanceof Refused))throw e;log.push(e.issue);hint=HINTS[e.issue]??e.issue;continue;}
     const verdict=await checkCandidate(contract,source,cases,run);
     // A broken sandbox is not a broken worker, so it never counts as an attempt.
@@ -135,7 +150,7 @@ async function write(author:Author,contract:BuildContract,cases:Case[],open:numb
       log.push(issue??"passed");if(!issue)return source;
       hint=issue;continue;
     }
-    hint=feedback(verdict,cases,open);
+    hint=HINTS[verdict.reason??""]??feedback(verdict,cases,open);
     // Log the fixed reason, not generated values.
     log.push(verdict.reason==="wrong-answer"?"wrong-answer:"+verdict.wrong.length+"-of-"+cases.length:verdict.reason!);
   }
