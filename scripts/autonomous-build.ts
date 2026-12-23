@@ -1,0 +1,41 @@
+/** Build one worker with local models and store the result as data. Never commits, merges or activates. */
+import {mkdir,writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {BuildContractError,canonical,draftBuildContract,parseBuildContract,type BuildContract} from "../packages/operations/src/build-contract.ts";
+import {autonomousAssignments,buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
+import {LOCAL_MODELS,localAuthor} from "../packages/operations/src/local-model.ts";
+
+/** Written by hand, without a worker recipe. It tests the writer apart from the contract drafter. */
+const calibration=()=>parseBuildContract(JSON.stringify({
+  input:{type:"object",properties:{minutes:{type:"array",items:{type:"integer",min:0,max:10000},maxItems:50}}},
+  output:{type:"object",properties:{hours:{type:"integer",min:0,max:100000},minutes:{type:"integer",min:0,max:59}}},
+  examples:[{name:"two tasks",input:{minutes:[50,20]},output:{hours:1,minutes:10}},
+    {name:"nothing planned",input:{minutes:[]},output:{hours:0,minutes:0}},
+    {name:"exact hour",input:{minutes:[60]},output:{hours:1,minutes:0}}],refusals:[],
+}),{role:"duration-totaller",taskKind:"duration-total",purpose:"Add all task minutes and report the total as whole hours plus the remaining minutes"});
+
+const [mode,round,out]=process.argv.slice(2);
+if(!["calibration","catalogue"].includes(mode)||!/^[1-9][0-9]{0,8}$/.test(round??"")||!out)
+  throw new Error("usage: autonomous-build.ts calibration|catalogue ROUND OUT");
+await mkdir(out,{mode:0o700});
+const save=(name:string,value:string)=>writeFile(join(out,name),value,{flag:"wx"});
+const writer=await localAuthor(LOCAL_MODELS.writer),tester=await localAuthor(LOCAL_MODELS.tester);
+const summary:Record<string,unknown>={mode,round:Number(round)};
+let contract:BuildContract|null=null;
+if(mode==="calibration")contract=calibration();
+else{
+  const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
+  Object.assign(summary,{role:assignment.role,openRoles:open.length});
+  try{const drafted=await draftBuildContract(assignment,writer.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
+  catch(e){if(!(e instanceof BuildContractError))throw e;Object.assign(summary,{outcome:"refused",reason:"contract:"+e.issue});}
+}
+if(contract){
+  await save("contract.json",JSON.stringify(contract,null,2)+"\n");
+  const {record,source,cases}=await buildCandidate({contract,writer,tester});
+  await save("build.json",JSON.stringify(record,null,2)+"\n");
+  if(cases)await save("cases.json",canonical(cases)+"\n");
+  if(source)await save("worker.js",source);
+  Object.assign(summary,{role:record.role,outcome:record.outcome,reason:record.reason,caseAttempts:record.caseAttempts,codeAttempts:record.codeAttempts});
+}
+await save("summary.json",JSON.stringify(summary,null,2)+"\n");
+console.log(JSON.stringify(summary));

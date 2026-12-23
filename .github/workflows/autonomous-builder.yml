@@ -1,0 +1,89 @@
+name: autonomous-builder
+# Models write a contract, code and test cases. The result is stored as data only:
+# this workflow has no write access and nothing here merges or activates a worker.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/autonomous-builder.yml'
+      - 'packages/operations/src/build-contract.ts'
+      - 'packages/operations/src/isolated-candidate.ts'
+      - 'packages/operations/src/autonomous-builder.ts'
+      - 'packages/operations/src/local-model.ts'
+      - 'scripts/autonomous-build.ts'
+      - 'tests/autonomous-builder.test.ts'
+  schedule:
+    - cron: '47 2 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: autonomous-builder-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - name: Require real, unskipped isolation tests
+        env:
+          EAI_DOCKER_SMOKE: "1"
+        run: |
+          set -euo pipefail
+          node --test tests/autonomous-builder.test.ts | tee isolation.tap
+          grep -q '^# skipped 0$' isolation.tap
+          grep -q '^# fail 0$' isolation.tap
+  build:
+    needs: sandbox
+    # Code from a fork never reaches the model run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [calibration, catalogue]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - name: Install pinned Ollama build with checksum
+        run: |
+          set -euo pipefail
+          url="https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst"
+          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/ollama.tar.zst"
+          printf '%s  %s\n' '87bfafb2acbc89b2e6a1be0a9043de6aa75fb450696f86bc426e65fc448f788d' "$RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama-dist"
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-dist"
+          echo "$RUNNER_TEMP/ollama-dist/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ollama-dist/lib" >> "$GITHUB_ENV"
+      - name: Start Ollama on loopback and pull both models
+        run: |
+          set -euo pipefail
+          OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:11434/api/tags > /dev/null; then break; fi
+            sleep 2
+          done
+          ollama pull qwen2.5-coder:3b
+          ollama pull llama3.2:3b
+      - name: Build one worker (a refused build is a valid result)
+        env:
+          MODE: ${{ matrix.mode }}
+          ROUND: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          node scripts/autonomous-build.ts "$MODE" "$ROUND" "$RUNNER_TEMP/build"
+          { echo "## $MODE"; echo '```json'; cat "$RUNNER_TEMP/build/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: autonomous-build-${{ matrix.mode }}
+          path: ${{ runner.temp }}/build/
+          if-no-files-found: error
+          retention-days: 30
