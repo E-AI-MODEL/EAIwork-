@@ -2,8 +2,8 @@
 
 ## Nog niet uitgebracht
 
+- **Strikt bouwcontract.** Een rolvoorstel wordt een gesloten contract met vormen, voorbeelden en foutgevallen, of het wordt geweigerd met een vaste reden. Zie `docs/autonomous-builder.md`.
 - **Een geweigerde start laat een spoor na.** Weigert EAIwork een taak of een automatische uitvoering, bijvoorbeeld omdat de missie gepauzeerd is, dan staat dat nu in `refused-starts.jsonl` naast het operationslog: wie, welke taak, welke reden en na welke logregel. Voorheen was een weigering achteraf niet te onderscheiden van stilte. Het operationslog zelf verandert niet. De missietrace toont de weigeringen en `/ops/verify` controleert de keten.
-
 - **Uitvoering wordt bewijs via een regel.** Met een codewerkmap krijgt de bewijsweergave één extra vraag: heeft elke toegepaste codewijziging een geslaagde afgeschermde test voor precies de toegepaste bytes? Een vaste regel over het operationslog beantwoordt die. Klopt de regel, dan is de vraag `proven` met het operationslog als geregistreerde bron. Wordt er een ongeteste wijziging toegepast, dan vervalt het bewijs vanzelf; het komt terug zodra de regel weer klopt. Geen persoon en geen model zet die status.
 - **Een controle heeft één actuele uitslag.** Naast `check.passed` bestaat nu `check.failed`. De laatste uitvoering van een controle vervangt de vorige, dus een mislukte controle trekt een bewijs in en een latere geslaagde zet het terug (vectors 029 en 030).
 - **Geen nep-geslaagde tests meer.** Voorgestelde code kon `assert` of `node:test` uitschakelen en dan slagen met een fout resultaat, via een gewone import, een berekende import, `process.getBuiltinModule` of de Function-constructor. De testomgeving wordt nu bevroren voordat er voorgestelde code laadt; elke route laat de test falen. Een vooraf-controle weigert de directe vormen al voordat Docker start.
