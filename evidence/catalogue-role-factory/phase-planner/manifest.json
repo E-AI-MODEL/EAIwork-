@@ -1,0 +1,12 @@
+{
+  "role": "phase-planner",
+  "version": "0.1.0",
+  "sourceSha256": "1052df3918d957f3357f26745a91bedefcf6a8c4693bb1369ea045d95bc6fa78",
+  "suite": "catalogue-phase-planner-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

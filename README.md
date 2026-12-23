@@ -44,7 +44,7 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Autonomous loop | Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 4 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
 **Built autonomously:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
 
@@ -140,7 +140,7 @@ flowchart LR
   ARCHIVE --> GATE["Separate main and release approval"]
 ```
 
-**Stored current factory roles:** [consistency-checker](evidence/catalogue-role-factory/consistency-checker/), [resource-planner](evidence/catalogue-role-factory/resource-planner/), [risk-planner](evidence/catalogue-role-factory/risk-planner/).
+**Stored current factory roles:** [consistency-checker](evidence/catalogue-role-factory/consistency-checker/), [phase-planner](evidence/catalogue-role-factory/phase-planner/), [resource-planner](evidence/catalogue-role-factory/resource-planner/), [risk-planner](evidence/catalogue-role-factory/risk-planner/).
 
 This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.
 
@@ -265,7 +265,7 @@ Stored does not mean active. A reviewed recipe without a stored package is not c
 | Phase | Catalogue role | Task type | Checkout status |
 | --- | --- | --- | --- |
 | plannen | Hoofdplanner | `mission-plan` | [Linked component](packages/operations/src/planner.ts) |
-| plannen | Faseplanner | `phase-plan` | Reviewed recipe · package pending |
+| plannen | Faseplanner | `phase-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/phase-planner/) |
 | plannen | Taakontleder | `task-decompose` | Reviewed recipe · package pending |
 | plannen | Afhankelijkheidsplanner | `dependency-map` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/) |
 | plannen | Capaciteitsplanner | `capacity-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/resource-planner/) |

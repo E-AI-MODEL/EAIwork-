@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "b43c7267cb33e33d7cb97412f58113fbe0df78d6e2e58eac7358fc72116048aa",
+    "subject": {
+      "workerId": "phase-planner",
+      "version": "0.1.0",
+      "sourceSha256": "1052df3918d957f3357f26745a91bedefcf6a8c4693bb1369ea045d95bc6fa78",
+      "contractSha256": "60472427758f7026939d4c2474acb1f6dad75501612288affe1d3e519dad7d0d",
+      "suite": "catalogue-phase-planner-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "FstWZrLcfN6ypyODuWs5Llf7U8z1rdnl5SAl+0/zdonDsPIb78BeOj6iKhSVsx9ZKlYZFOaXmd9tWf7AUbMYDQ=="
+}
