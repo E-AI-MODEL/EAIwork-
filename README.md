@@ -46,7 +46,7 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
-**Built autonomously:** none on this branch yet. They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
+**Built autonomously:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 

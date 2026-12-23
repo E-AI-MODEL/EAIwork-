@@ -1,0 +1,111 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "schema-check",
+  "taskKind": "schema-check",
+  "purpose": "Compare the actual kind of each field with the expected kind. wrong lists the names of fields where they differ, in input order. valid is true when wrong is empty",
+  "input": {
+    "type": "object",
+    "properties": {
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "type": "enum",
+              "values": [
+                "text",
+                "number",
+                "list",
+                "missing"
+              ]
+            },
+            "expected": {
+              "type": "enum",
+              "values": [
+                "text",
+                "number",
+                "list"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "valid": {
+        "type": "boolean"
+      },
+      "wrong": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "fields": [
+          {
+            "name": "b",
+            "expected": "text",
+            "actual": "number"
+          },
+          {
+            "name": "a",
+            "expected": "list",
+            "actual": "missing"
+          }
+        ]
+      },
+      "output": {
+        "wrong": [
+          "b",
+          "a"
+        ],
+        "valid": false
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "fields": [
+          {
+            "name": "a",
+            "expected": "text",
+            "actual": "text"
+          }
+        ]
+      },
+      "output": {
+        "wrong": [],
+        "valid": true
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "fields": []
+      },
+      "output": {
+        "wrong": [],
+        "valid": true
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}
