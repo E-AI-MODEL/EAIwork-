@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "9072955884a248f999236be976dce133796735c76f5d26c3402ff2432ee4383f",
+    "subject": {
+      "workerId": "consistency-checker",
+      "version": "0.1.0",
+      "sourceSha256": "6b534575b51482340e89a7d13f8391428ccf319dc9d4de6fec8e5d82a4d540d6",
+      "contractSha256": "8e9169ac2e227b49aa6407bbddc823385d54c7a515cc203509e0182a7f646c4b",
+      "suite": "catalogue-consistency-checker-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "NVNPGT/4K2ZpWqL+2VNzfJwCNFsYRE4zI7vdCoosfoZ6Ya25DzBfZBNanjMRRVqFuQcztVKZAB5jLK08UzlVAA=="
+}

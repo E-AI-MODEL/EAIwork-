@@ -1,0 +1,12 @@
+{
+  "role": "consistency-checker",
+  "version": "0.1.0",
+  "sourceSha256": "6b534575b51482340e89a7d13f8391428ccf319dc9d4de6fec8e5d82a4d540d6",
+  "suite": "catalogue-consistency-checker-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

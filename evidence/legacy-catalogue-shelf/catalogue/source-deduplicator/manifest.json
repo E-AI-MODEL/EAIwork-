@@ -1,0 +1,12 @@
+{
+  "role": "source-deduplicator",
+  "version": "0.1.0",
+  "sourceSha256": "890aae88840be24312e993c2352fa4dbce2eff9ab1aec150e5001dfb7e7ecd89",
+  "suite": "catalogue-source-deduplicator-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

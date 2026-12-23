@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "github-candidate-fixtures",
+    "keyId": "32e9800e5aca415d1e612b2525ca8c9538cba83d5c7f056edfa6f67fcba84629",
+    "subject": {
+      "workerId": "statistics-analyzer",
+      "version": "0.1.0",
+      "sourceSha256": "bccb710abad0bb40ea52510b35651f7d3ec9a31129dc9fa4af9001c08b00353d",
+      "contractSha256": "31e0beeb7459c5c4b364c4caa8e6fda583e5a7331459a207227d6a15798adbd9",
+      "suite": "catalogue-statistics-analyzer-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "XJwA1lLvEZZKmjdmnDtT5H0WvaxaLEXtEUN8+OZHxnCLEuVR05AEotDaN5bfqEbA/Ovmqinchr4vG1X6LKrXAg=="
+}

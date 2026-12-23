@@ -1,0 +1,9 @@
+{
+  "suite": "candidate-hierarchy-fixtures-v1",
+  "sourceSha256": "ae7045a96be6535ce82b4783ca9a4eda7578da9b0deb1fea3631b194b017ac0a",
+  "tests": {
+    "passed": 3,
+    "total": 3
+  },
+  "status": "candidate-tested"
+}

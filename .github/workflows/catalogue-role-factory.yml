@@ -73,3 +73,13 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
+
+      - name: Produce reviewed candidate-only repository patch (no write permission)
+        run: node scripts/catalogue-role-factory.ts stage .role-review/.role-next .role-stage | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-repository-candidate-patch
+          path: .role-stage/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
