@@ -2,6 +2,9 @@
 
 ## Nog niet uitgebracht
 
+- **De bouwer krijgt grotere modellen en betere feedback.** Schrijver en tester zijn groter, en horen bij een herkansing welk veld fout was, met hun eigen vorige code erbij. In een meting met tien opdrachten slaagden 26 van 30 bouwen, tegen ongeveer een derde eerder. Zie voorstel 0004.
+- **De README volgt het gebruik van workers.** `main` wordt ook bijgewerkt als een rol een andere status krijgt, nog steeds hoogstens één keer per dag.
+- **Een nieuwe catalogusrol laat de tests niet meer falen.** Twee tests gingen uit van precies drie bewaarde pakketten.
 - **Kennisgeheugen, Engelse README en een ronde per uur.** De bouwer krijgt korte notities met bron en hash mee; de tweede schrijver krijgt ze niet. GitHub probeert elk uur een ronde. De grenzen per dag blijven gelijk.
 - **De fabriek werkt met haar eigen workers.** Toegelaten workers helpen kiezen wat er gebouwd wordt en controleren de builds. Elk antwoord wordt nagerekend en krijgt een ontvangstbewijs. README en organogram komen uit dezelfde gegevens. Zie voorstel 0003.
 - **Zelfstandige kringloop.** EAIwork bewaart gekeurde workers op een eigen branch, controleert ze elke ronde, bouwt kapotte opnieuw en brengt een geteste set hoogstens één keer per dag naar `main`. Uit tot `AUTONOMY_ENABLED` op `true` staat. Grenzen: voorstel 0002.

@@ -142,7 +142,8 @@ jobs:
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ollama-dist/lib" >> "$GITHUB_ENV"
       - name: Start Ollama on loopback and pull the models
         env:
-          MODE: ${{ matrix.mode }}
+          # Both models together barely fit in the runner's memory, so only one is loaded at a time.
+          OLLAMA_MAX_LOADED_MODELS: "1"
         run: |
           set -euo pipefail
           OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
@@ -150,9 +151,8 @@ jobs:
             if curl --fail --silent http://127.0.0.1:11434/api/tags > /dev/null; then break; fi
             sleep 2
           done
-          ollama pull qwen2.5-coder:3b
-          ollama pull gemma3:4b
-          if [ "$MODE" = catalogue ]; then ollama pull qwen2.5-coder:7b; fi
+          ollama pull qwen2.5-coder:7b
+          ollama pull gemma3:12b
       - name: Build one worker (a refused build is a valid result)
         env:
           MODE: ${{ matrix.mode }}

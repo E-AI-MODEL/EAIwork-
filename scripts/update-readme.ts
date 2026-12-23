@@ -125,7 +125,7 @@ function operational(){
   return [
     "### Organisation in operation",
     "",
-    "Built from the ledger, packages and receipts in this checkout. A number is the count of accepted runs of the stored version.",
+    "Built from the ledger, packages and receipts in this checkout. A number is the count of accepted runs of the stored version. Each round adds its receipt to [autonomy/workers](https://github.com/E-AI-MODEL/EAIwork-/tree/autonomy/workers/generated); this page follows when a role changes status, at most once a day.",
     "",
     "\x60\x60\x60mermaid",
     "flowchart TB",

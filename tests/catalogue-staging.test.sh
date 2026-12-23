@@ -33,6 +33,8 @@ mkdir "$tmp/repo"
 cd "$tmp/repo"
 cp -a "$root/packages" "$root/scripts" "$root/evidence" "$root/technical-knowledge" "$root/.github" "$root/tests" .
 cp "$root/package.json" "$root/README.md" .
+# The checked-in shelf grows when a candidate PR merges. This story starts from its first three packages.
+find evidence/catalogue-role-factory -mindepth 1 -maxdepth 1 ! -name consistency-checker ! -name resource-planner ! -name risk-planner -exec rm -rf {} +
 # Exercise the generated README path even on a baseline with a stale section.
 printf "\n<!-- staging fixture -->\n" >> README.md
 python3 - <<'PYFIX'

@@ -57,9 +57,11 @@ promote)
   fi
   node scripts/autonomy-round.ts verify "$data"
   rm -rf generated/workers generated/receipts generated/ledger.jsonl; mkdir -p generated; cp -R "$data/generated/." generated/
-  # New history alone is no reason to touch main; a changed set of workers is.
-  if [[ -z "$(git status --porcelain --untracked-files=all -- generated/workers)" ]]; then git checkout -q -- generated 2>/dev/null || true; git clean -fdq -- generated; say 'Main already has these workers.'; exit 0; fi
-  npm run -s readme:update
+  # A longer history alone is no reason to touch main. A changed set of workers is, and so is a role
+  # whose status changes in the README, such as a worker that is now in use.
+  roles(){ grep -E '^\| (Planning|Discovery|Analysis|Execution|Review|Integration) \|' README.md || true; }
+  before=$(roles); npm run -s readme:update
+  if [[ -z "$(git status --porcelain --untracked-files=all -- generated/workers)" && "$(roles)" == "$before" ]]; then git checkout -q -- README.md; git checkout -q -- generated 2>/dev/null || true; git clean -fdq -- generated; say 'Main already has these workers.'; exit 0; fi
   if git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(generated/|README\.md$)'; then echo 'Unexpected change' >&2; exit 1; fi
   if ! (eval "$check") > "${RUNNER_TEMP:-/tmp}/autonomy-promote.log" 2>&1; then tail -40 "${RUNNER_TEMP:-/tmp}/autonomy-promote.log" >&2; echo 'Tests failed; nothing was promoted' >&2; exit 1; fi
   npm run -s readme:check

@@ -13,7 +13,7 @@ EAIwork gaat nieuwe workers zelf bouwen, keuren en herstellen. Een model mag voo
 
 Onvolledige, tegenstrijdige en dubbele contracten worden geweigerd. Een rol die bijvoorbeeld webtoegang nodig heeft, wordt ook geweigerd: een rekenworker kan dat werk niet doen. Een model krijgt na een weigering alleen een vaste foutcode terug en heeft drie pogingen.
 
-`contract-drafter.ts` laat een groter lokaal model (`qwen2.5-coder:7b`) het contract in drie stappen maken. Eerst kiest het één smalle regel en een platte lijst velden; vaste code maakt daar de vormen en grenzen van. Daarna rekent het voorbeelden uit. Tot slot beantwoordt het dezelfde invoer opnieuw zonder de eerste antwoorden te zien. Alleen gelijke antwoorden blijven over. Dat haalt rekenfouten weg, maar geen misverstand dat het model twee keer heeft.
+`contract-drafter.ts` laat een lokaal model (`qwen2.5-coder:7b`) het contract in drie stappen maken. Eerst kiest het één smalle regel en een platte lijst velden; vaste code maakt daar de vormen en grenzen van. Daarna rekent het voorbeelden uit. Tot slot beantwoordt het dezelfde invoer opnieuw zonder de eerste antwoorden te zien. Alleen gelijke antwoorden blijven over. Dat haalt rekenfouten weg, maar geen misverstand dat het model twee keer heeft.
 
 Zo'n worker krijgt een naam als `contradiction-reviewer-part-1a2b3c4d` en neemt nooit de catalogusrol zelf in. In de eerste proef noemde het model een vergelijking van twee teksten namelijk een controle op tegenspraak. De code was goed getest, maar de naam beloofde te veel. De poort toetst code tegen het contract; of het contract zinvol is, blijft een aparte vraag.
 
@@ -25,8 +25,8 @@ Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inho
 
 `packages/operations/src/autonomous-builder.ts` bouwt één worker met twee lokale modellen uit verschillende families:
 
-- **De schrijver** (`qwen2.5-coder:3b`) ziet het contract en schrijft één JavaScript-functie.
-- **De tester** (`gemma3:4b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
+- **De schrijver** (`qwen2.5-coder:7b`) ziet het contract en schrijft één JavaScript-functie.
+- **De tester** (`gemma3:12b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
 
 Een vast programma maakt 48 nieuwe invoeren en bewaart er twaalf: die waarmee de meeste ingebouwde fouten in de versie van de tester opvallen. De code van de schrijver speelt bij die keuze geen rol. De versie van de tester beantwoordt die, en de code van de schrijver moet dezelfde antwoorden geven. Geen van beide modellen hoeft dus uit het hoofd te rekenen. De antwoorden worden als gegevens bewaard, niet als testprogramma.
 
@@ -64,7 +64,7 @@ Ieder uur om minuut 47 UTC probeert GitHub een ronde te starten; overgeslagen ro
 2. **Plannen.** De fabriek kiest met haar eigen workers wat er gebouwd wordt, hoogstens twee startcontracten per ronde. Kapotte gaan voor. Zie hieronder.
 3. **Helen.** Elke bewaarde worker wordt opnieuw gedraaid. Klopt er iets niet, dan gaat hij uit en wordt hij opnieuw gebouwd volgens hetzelfde contract. Na drie mislukte reparaties wacht hij op een mens.
 4. **Controleren, keuren en bewaren.** Alleen builds die de controle met eigen workers doorstaan, gaan naar de poort. Wat daar doorheen komt, gaat naar de branch `autonomy/workers`, met een regel in `generated/ledger.jsonl`.
-5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd.
+5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd. Dat gebeurt alleen als de set zelf verandert of als een rol een andere status krijgt, bijvoorbeeld omdat een worker voor het eerst wordt gebruikt.
 
 De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. Dat logboek heeft een hashketen, geen aparte handtekening.
 
