@@ -47,262 +47,19 @@ concurrency:
   group: autonomous-builder-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  sandbox:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - name: Require real, unskipped isolation and gate tests
-        env:
-          EAI_DOCKER_SMOKE: "1"
-        run: |
-          set -euo pipefail
-          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts tests/contract-drafter.test.ts tests/autonomy-round.test.ts tests/factory-round.test.ts | tee isolation.tap
-          grep -q '^# skipped 0$' isolation.tap
-          grep -q '^# fail 0$' isolation.tap
   plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      previous: ${{ steps.previous.outputs.run }}
-      worker_head: ${{ steps.plan.outputs.worker_head }}
       started: ${{ steps.clock.outputs.started }}
     steps:
       - id: clock
         run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - name: Find the previous finished round
-        id: previous
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          set -euo pipefail
-          # Main follows main only. A trial branch may also follow its own earlier rounds.
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/autonomous-builder.yml/runs?status=success&per_page=100" | jq -r --arg b "$BRANCH" --argjson me "$GITHUB_RUN_ID" --arg repo "$GITHUB_REPOSITORY" \
-            '[.workflow_runs[]|select((.event=="schedule" or .event=="workflow_dispatch") and .id<$me and .head_repository.full_name==$repo and (.head_branch=="main" or .head_branch==$b))][0].id // ""')
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: steps.previous.outputs.run != ''
-        # Without the earlier builds the plan still works, only without measured progress. It says so.
-        continue-on-error: true
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.previous.outputs.run }}
-          path: ${{ runner.temp }}/previous
-      - name: Let the factory's own workers plan the round
-        id: plan
-        env:
-          PREVIOUS_RUN: ${{ steps.previous.outputs.run }}
-        run: |
-          set -euo pipefail
-          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
-          echo "worker_head=$(git -C "$RUNNER_TEMP/workers" rev-parse -q --verify HEAD || true)" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/previous"
-          node scripts/factory-round.ts plan "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/plan"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: factory-plan
-          path: ${{ runner.temp }}/plan/
-          if-no-files-found: error
-          retention-days: 90
-  build:
-    needs: [sandbox, plan]
-    # Code from a fork never reaches the model run.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - name: Install pinned Ollama build with checksum
-        run: |
-          set -euo pipefail
-          url="https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst"
-          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/ollama.tar.zst"
-          printf '%s  %s\n' '87bfafb2acbc89b2e6a1be0a9043de6aa75fb450696f86bc426e65fc448f788d' "$RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/ollama-dist"
-          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-dist"
-          echo "$RUNNER_TEMP/ollama-dist/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ollama-dist/lib" >> "$GITHUB_ENV"
-      - name: Start Ollama on loopback and pull the models
-        env:
-          # Both models together barely fit in the runner's memory, so only one is loaded at a time.
-          OLLAMA_MAX_LOADED_MODELS: "1"
-        run: |
-          set -euo pipefail
-          OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
-          for i in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:11434/api/tags > /dev/null; then break; fi
-            sleep 2
-          done
-          ollama pull qwen2.5-coder:7b
-          ollama pull gemma3:12b
-      - name: Build one worker (a refused build is a valid result)
-        env:
-          MODE: ${{ matrix.mode }}
-          ID: ${{ matrix.id }}
-          RUN: ${{ github.run_number }}
-          OFFSET: ${{ matrix.offset }}
-          ROLE: ${{ matrix.role }}
-        run: |
-          set -euo pipefail
-          node scripts/autonomous-build.ts "$MODE" "$((RUN + OFFSET))" "$RUNNER_TEMP/build" "$ROLE"
-          { echo "## $MODE"; echo '```json'; cat "$RUNNER_TEMP/build/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          # A green check only means the run finished, so show the outcome itself. Fixed codes, no generated text.
-          echo "::notice title=Build $ID::$(jq -c '{role,outcome,reason,contractAttempts,caseAttempts,codeAttempts,models,drafter}' "$RUNNER_TEMP/build/summary.json")"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: autonomous-build-${{ matrix.id }}
-          path: ${{ runner.temp }}/build/
-          if-no-files-found: error
-          retention-days: 30
-  gate:
-    needs: [plan, build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: autonomous-build-${{ matrix.id }}
-          path: ${{ runner.temp }}/build
-      # Trial mode. The verdict is recorded; there is no write access to act on it.
-      - name: Judge the stored build without a model
-        env:
-          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
-          MODE: ${{ matrix.mode }}
-          ID: ${{ matrix.id }}
-        run: |
-          set -euo pipefail
-          node scripts/autonomy-gate.ts "$RUNNER_TEMP/build" "$RUNNER_TEMP/verdict.json"
-          { echo "## Gate: $MODE"; echo '```json'; cat "$RUNNER_TEMP/verdict.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Gate $ID::$(jq -c '{role,decision,reason,checksPassed,faults}' "$RUNNER_TEMP/verdict.json")"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: autonomy-verdict-${{ matrix.id }}
-          path: ${{ runner.temp }}/verdict.json
-          if-no-files-found: error
-          retention-days: 90
-  check:
-    needs: [plan, build]
-    # Missing builds are a finding for this job, not a reason to skip it.
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          path: ${{ runner.temp }}/builds
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: github.ref != 'refs/heads/main' && needs.plan.outputs.previous != ''
-        continue-on-error: true
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.plan.outputs.previous }}
-          pattern: factory-receipts
-          path: ${{ runner.temp }}/previous
-      - name: Let the factory's own workers check the round
-        env:
-          WORKER_HEAD: ${{ needs.plan.outputs.worker_head }}
-        run: |
-          set -euo pipefail
-          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
-          # Plan and check must judge the same set of workers.
-          test "$(git -C "$RUNNER_TEMP/workers" rev-parse -q --verify HEAD || true)" = "$WORKER_HEAD"
-          mkdir -p "$RUNNER_TEMP/previous"
-          node scripts/factory-round.ts check "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/builds" "$RUNNER_TEMP/check"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: factory-receipts
-          path: ${{ runner.temp }}/check/
-          if-no-files-found: error
-          retention-days: 90
-  round:
-    needs: [sandbox, plan, build, check]
-    # A failed build or check admits nothing, but is not a reason to skip healing.
-    if: >-
-      !cancelled() && needs.sandbox.result == 'success' && needs.plan.result == 'success' &&
-      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    concurrency:
-      group: autonomy-round
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 22 }
-      - run: docker pull node:22-alpine
-      - name: Undo the last promotion if main no longer passes its tests
-        id: guard
-        env:
-          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/autonomy-publish.sh guard -
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          path: ${{ runner.temp }}/builds
-      - name: Heal, judge again and record
-        env:
-          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
-          RESUME: ${{ inputs.resume }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/builds"
-          bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
-          node scripts/autonomy-round.ts round "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds" "$RUNNER_TEMP/builds/factory-receipts"
-      - name: Store on the worker branch and promote at most once a day
-        env:
-          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          bash scripts/autonomy-publish.sh store "$RUNNER_TEMP/workers"
-          bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers"
   next:
-    needs: [plan, round]
+    needs: [plan]
     # GitHub skips many scheduled runs, so a round on main also starts the next one. A failed round may too.
     if: >-
       !cancelled() && vars.AUTONOMY_ENABLED == 'true' && needs.plan.outputs.started != '' &&
-      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
+      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/trial/next-round' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 70
@@ -318,4 +75,9 @@ jobs:
           AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
           GH_TOKEN: ${{ github.token }}
           ROUND_STARTED: ${{ needs.plan.outputs.started }}
-        run: bash scripts/autonomy-next.sh
+          ROUND_EVERY: "60"
+          ROUND_POLL: "10"
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/autonomous-builder.yml/runs?branch=trial/next-round" --jq .total_count)
+          if (( n >= 3 )); then echo 'Trial stops after three rounds.'; exit 0; fi
+          bash scripts/autonomy-next.sh
