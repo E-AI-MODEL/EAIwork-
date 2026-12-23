@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {canonical,parseBuildContract} from "../packages/operations/src/build-contract.ts";
-import {autonomousAssignments,buildCandidate,contractCases,parseCases} from "../packages/operations/src/autonomous-builder.ts";
+import {canonical,parseBuildContract,shapeProblem} from "../packages/operations/src/build-contract.ts";
+import {autonomousAssignments,buildCandidate,contractCases,generateInputs,parseCases} from "../packages/operations/src/autonomous-builder.ts";
 import {checkCandidate,readObservations,runInContainer,sourceProblem,type RunCandidate} from "../packages/operations/src/isolated-candidate.ts";
 
 const contract=parseBuildContract(JSON.stringify({
@@ -12,6 +12,8 @@ const contract=parseBuildContract(JSON.stringify({
 }),{role:"id-counter",taskKind:"id-count",purpose:"Count unique identifiers and refuse duplicates"});
 const cases={cases:[{input:{ids:["x"]},output:{count:1}},{input:{ids:["x","y","z"]},output:{count:3}},{input:{ids:["p","q","r","s"]},output:{count:4}},{input:{ids:["z","y","z"]},refused:true}]};
 const good='export function run(input) {\n  if (new Set(input.ids).size !== input.ids.length) throw new Error("invalid input");\n  return { count: input.ids.length };\n}\n';
+/** Written differently on purpose: the tester's own version of the same rule. */
+const second='export function run(input) {\n  const seen = new Set();\n  for (const id of input.ids) {\n    if (seen.has(id)) throw new Error("invalid input");\n    seen.add(id);\n  }\n  return { count: seen.size };\n}\n';
 const table='export function run(input) {\n  if (input.ids[0] === input.ids[1] && input.ids.length) throw new Error("invalid input");\n  return { count: Math.min(input.ids.length, 2) };\n}\n';
 /** Only for the fixed sources in this file. Unknown code always goes to a container. */
 const inProcess:RunCandidate=async(source,inputs)=>{
@@ -22,29 +24,46 @@ const author=(digest:string,answers:string[],log:string[]=[])=>({name:"m-"+diges
 const code=(c:string)=>JSON.stringify({code:c});
 
 test("a new role without a recipe becomes a tested candidate, never an admitted worker",async()=>{
-  const b=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[JSON.stringify(cases)]),run:inProcess});
+  const b=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(second)]),run:inProcess});
   assert.equal(b.record.outcome,"candidate-tested");assert.equal(b.record.admitted,false);assert.equal(b.source,good);
   assert.match(b.record.sourceSha256!,/^[a-f0-9]{64}$/);
 });
 test("the writer never sees the tester's cases, even after failing them",async()=>{
   const log:string[]=[];
-  const b=await buildCandidate({contract,writer:author("w",[code(table),code(good)],log),tester:author("t",[JSON.stringify(cases)]),run:inProcess});
-  assert.deepEqual(b.record.codeAttempts,["wrong-answer:3-of-8","passed"]);
-  assert.match(log[1],/all examples pass, but 3 other cases do not/);
-  for(const c of cases.cases)assert.ok(!log[1].includes(canonical(c.input)));
+  const b=await buildCandidate({contract,writer:author("w",[code(table),code(good)],log),tester:author("t",[code(second)]),run:inProcess});
+  assert.match(b.record.codeAttempts[0],/^wrong-answer:\d+-of-\d+$/);assert.equal(b.record.codeAttempts[1],"passed");
+  assert.match(log[1],/all examples pass, but \d+ other cases do not/);
+  for(const c of b.cases!)assert.ok(!log[1].includes(canonical(c.input)));
 });
 test("the writer does hear which contract example failed",async()=>{
   const log:string[]=[];
-  await buildCandidate({contract,writer:author("w",[code(good.replace("input.ids.length }","1 }")),code(good)],log),tester:author("t",[JSON.stringify(cases)]),run:inProcess});
+  await buildCandidate({contract,writer:author("w",[code(good.replace("input.ids.length }","1 }")),code(good)],log),tester:author("t",[code(second)]),run:inProcess});
   assert.match(log[1],/for input \{"ids":\[\]\} expected \{"count":0\} but got \{"count":1\}/);
 });
 test("building stops after three attempts and keeps no source",async()=>{
-  const b=await buildCandidate({contract,writer:author("w",[code(table)]),tester:author("t",[JSON.stringify(cases)]),run:inProcess});
+  const b=await buildCandidate({contract,writer:author("w",[code(table)]),tester:author("t",[code(second)]),run:inProcess});
   assert.equal(b.record.outcome,"refused");assert.equal(b.record.reason,"attempts-exhausted");assert.equal(b.record.codeAttempts.length,3);assert.equal(b.source,null);
 });
 test("one model may not write and test, and a broken sandbox is not a failed attempt",async()=>{
-  await assert.rejects(buildCandidate({contract,writer:author("same",[code(good)]),tester:author("same",[JSON.stringify(cases)]),run:inProcess}),/different models/);
-  await assert.rejects(buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[JSON.stringify(cases)]),run:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);
+  await assert.rejects(buildCandidate({contract,writer:author("same",[code(good)]),tester:author("same",[code(second)]),run:inProcess}),/different models/);
+  await assert.rejects(buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(second)]),run:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);
+});
+test("a tester that breaks the contract, or crashes on new input, provides no cases",async()=>{
+  const wrong=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(good.replace("input.ids.length }","7 }"))]),run:inProcess});
+  assert.equal(wrong.record.reason,"no-valid-cases");assert.deepEqual(wrong.record.codeAttempts,[]);
+  const fragile=second.replace("  return","  if (seen.size > 2) return input.missing.field;\n  return");
+  const crash=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(fragile),code(second)]),run:inProcess});
+  assert.match(crash.record.caseAttempts[0],/crashes on a new input/);assert.equal(crash.record.outcome,"candidate-tested");
+});
+test("two versions that disagree produce no candidate",async()=>{
+  const b=await buildCandidate({contract,writer:author("w",[code(good)]),tester:author("t",[code(table)]),run:inProcess});
+  assert.equal(b.record.reason,"attempts-exhausted");assert.equal(b.source,null);
+});
+test("new inputs fit the shape, differ from the examples and are the same every time",()=>{
+  const inputs=generateInputs(contract),known=new Set(contractCases(contract).map(c=>canonical(c.input)));
+  assert.equal(inputs.length,12);assert.deepEqual(generateInputs(contract),inputs);
+  for(const i of inputs){assert.equal(shapeProblem(contract.input,i),null);assert.ok(!known.has(canonical(i)));}
+  assert.equal(new Set(inputs.map(canonical)).size,12);
 });
 test("test cases are bounded data that cannot repeat examples or invent rules",()=>{
   const parse=(x:unknown,c=contract)=>()=>parseCases(JSON.stringify({cases:x}),c);

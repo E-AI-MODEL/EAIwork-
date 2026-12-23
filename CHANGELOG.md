@@ -3,7 +3,7 @@
 ## Nog niet uitgebracht
 
 - **Autonomiepoort in proefstand.** Een vaste controle zonder taalmodel beoordeelt gebouwde workers en moet 40 vastgelegde foute kandidaten blijven weigeren. De poort mergt nog niets.
-- **Codeschrijver voor onbekende rollen.** Eén lokaal model schrijft de code, een ander de testgevallen. De code draait in een container die de verwachte antwoorden niet kent. Het resultaat is alleen een artifact.
+- **Codeschrijver voor onbekende rollen.** Eén lokaal model schrijft de code, een ander een eigen versie; op nieuwe invoer moeten ze hetzelfde antwoorden. De code draait in een container die de verwachte antwoorden niet kent. Het resultaat is alleen een artifact.
 - **Strikt bouwcontract.** Een rolvoorstel wordt een gesloten contract met vormen, voorbeelden en foutgevallen, of het wordt geweigerd met een vaste reden. Zie `docs/autonomous-builder.md`.
 - **Uitvoering wordt bewijs via een regel.** Met een codewerkmap krijgt de bewijsweergave één extra vraag: heeft elke toegepaste codewijziging een geslaagde afgeschermde test voor precies de toegepaste bytes? Een vaste regel over het operationslog beantwoordt die. Klopt de regel, dan is de vraag `proven` met het operationslog als geregistreerde bron. Wordt er een ongeteste wijziging toegepast, dan vervalt het bewijs vanzelf; het komt terug zodra de regel weer klopt. Geen persoon en geen model zet die status.
 - **Een controle heeft één actuele uitslag.** Naast `check.passed` bestaat nu `check.failed`. De laatste uitvoering van een controle vervangt de vorige, dus een mislukte controle trekt een bewijs in en een latere geslaagde zet het terug (vectors 029 en 030).

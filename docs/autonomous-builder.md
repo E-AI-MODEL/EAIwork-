@@ -20,7 +20,9 @@ Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inho
 `packages/operations/src/autonomous-builder.ts` bouwt één worker met twee lokale modellen uit verschillende families:
 
 - **De schrijver** (`qwen2.5-coder:3b`) ziet het contract en schrijft één JavaScript-functie.
-- **De tester** (`llama3.2:3b`) ziet hetzelfde contract, maar niet de code. Hij levert testgevallen als gegevens, geen testprogramma.
+- **De tester** (`llama3.2:3b`) ziet hetzelfde contract, maar niet de code. Hij schrijft een eigen versie, die eerst zelf aan het contract moet voldoen.
+
+Een vast programma maakt twaalf nieuwe invoeren. De versie van de tester beantwoordt die, en de code van de schrijver moet dezelfde antwoorden geven. Geen van beide modellen hoeft dus uit het hoofd te rekenen. De antwoorden worden als gegevens bewaard, niet als testprogramma.
 
 De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gevallen van de tester hoort hij alleen het aantal, anders kan hij de antwoorden overnemen. Na drie mislukte pogingen blijft de rol ongebouwd.
 
@@ -28,7 +30,7 @@ De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gev
 
 De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol en voor één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
 
-**Grens:** de testgevallen komen van een klein model en kunnen zelf fout zijn. Dan wordt goede code geweigerd. Slechte code wordt daar niet door goedgekeurd zolang zij van het contract of de overige gevallen afwijkt.
+**Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Twee modelfamilies maken dat minder waarschijnlijk, niet onmogelijk.
 
 ## Poort
 
