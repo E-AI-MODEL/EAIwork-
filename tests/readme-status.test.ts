@@ -11,7 +11,7 @@ test("checked-in README contains the exact generated status, not invented live p
   assert.match(status,/7 of 56 roles/);
   assert.match(status,/Twice-daily GitHub pilot.*does not prove a live run/);
   assert.match(status,/Automatic CI candidate build.*does not repair/);
-  assert.match(status,/automatic merge, deployment and rollback/);
+  assert.match(status,/bounded promotion and rollback path/);
 });
 
 test("README generation preserves hand-written text and fails on duplicate or missing markers",()=>{
@@ -47,9 +47,9 @@ test("top-level README architecture is generated and lists every catalogue task 
   assert.match(map,/approved for scope/);
   assert.match(map,/target organisation/);
   assert.match(map,/Checkout status/);
-  assert.match(map,/Capaciteitsplanner.*Stored fixture candidate/);
-  assert.match(map,/Faseplanner.*Reviewed recipe · package pending|Faseplanner.*Stored fixture candidate/);
-  assert.match(map,/WebSearch.*Design · recipe needed/);
+  assert.match(map,/Resource planner.*Stored fixture candidate/);
+  assert.match(map,/Phase planner.*Reviewed recipe · package pending|Phase planner.*Stored fixture candidate/);
+  assert.match(map,/Web search.*Design · recipe needed/);
   assert.match(map,/Separate main and release approval/);
   assert.match(map,/Verified shelf for next round/);
   for(const [,diagram] of map.matchAll(/\x60\x60\x60mermaid\n([\s\S]+?)\n\x60\x60\x60/g)){
@@ -67,4 +67,11 @@ test("the model precedes the compact map and worker output does not raise eviden
   assert.match(map,/OUTPUT --> OPS/);
   assert.doesNotMatch(map,/OUTPUT -->[^\n]*EVIDENCE/);
   assert.equal((map.match(/\n<details>/g)??[]).length,2);
+});
+
+test("autonomous scheduling is hourly and documentation distinguishes storage from authority",()=>{
+  assert.match(file(".github/workflows/autonomous-builder.yml"),/cron: '47 \* \* \* \*'/);
+  assert.match(renderBuildStatus(),/Scheduled hourly at minute 47 UTC/);
+  assert.match(renderBuildStatus(),/Storage does not grant execution rights/);
+  assert.doesNotMatch(renderArchitecture(),/\| (plannen|zoeken|analyseren|uitvoeren|controleren|samenvoegen) \|/);
 });

@@ -4,7 +4,7 @@
 
 # EAI work
 
-**Nieuw of opnieuw beginnen?** [Start EAIwork op je eigen computer in drie minuten](docs/START-HIER.md). Dit is de korte Nederlandstalige handleiding, met het juiste startcommando en het verschil tussen de demo en een echte lokale sessie.
+**New to EAIwork?** [Start EAIwork on your own computer in three minutes](docs/START-HIER.md) (Dutch guide). It explains the starting command and the difference between the demo and a persistent local session.
 
 **Split work into the smallest checkable questions. Keep evidence and its origin visible. Derive status instead of editing it.**
 
@@ -22,7 +22,6 @@ Every hour, GitHub Actions starts the catalogue factory on main (minute 23 UTC; 
 
 Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml) · [automatic candidate staging](.github/workflows/catalogue-candidate-pr.yml) · [README maintenance](.github/workflows/readme-sync.yml). Each round records input/output, worker-source and receipt hashes, selection, blocked dependencies, build result and independent review. An empty round explicitly reports no new implementation; an unavailable prior shelf or failed check stops the chain.
 
-
 | Part | What it does | Evidence |
 | --- | --- | --- |
 | GitHub account intake | Finds visible repositories and reports skipped or unavailable checks. | [Code](packages/operations/src/account-intake.ts) · [Tests](tests/account-intake.test.ts) |
@@ -34,23 +33,23 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Live worker coverage check | Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready. | [Code](packages/operations/src/live-worker-coverage.ts) · [Tests](tests/live-worker-coverage.test.ts) |
 | Twice-daily GitHub pilot | Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | Catalogue candidate recovery | Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint. | [Code](packages/operations/src/catalogue-builder.ts) · [Tests](tests/catalogue-builder.test.ts) |
-| Candidate factory and supervisors | Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
+| Candidate factory and supervisors | Historical fixed cohorts of 100 text-processing variants each, independently reviewed. Once exhausted, the workflow reports no new implementation. Three trial supervisors coordinated local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
 | Catalogue role factory | Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains. | [Code](.github/workflows/catalogue-role-factory.yml) · [Tests](tests/catalogue-role-factory.test.ts) |
 | New-role proposal pair | The local model drafts an existing gap assignment and separate novel-role proposal. Both remain inert until reviewed code and independent fixtures are approved. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
 | Strict build contract | Turns a role proposal into closed input and output shapes, examples and refusals. Incomplete, contradictory or duplicate contracts are refused. A contract grants no status or permission. | [Code](packages/operations/src/build-contract.ts) · [Tests](tests/build-contract.test.ts) |
 | Autonomous worker builder | One local model writes code for a contract, another writes its own version without seeing it, and both must agree on generated inputs. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker. | [Code](packages/operations/src/autonomous-builder.ts) · [Tests](tests/autonomous-builder.test.ts) |
-| Autonomy gate (trial) | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
+| Autonomy gate | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
 | Contract drafter and seed contracts | Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation. | [Code](packages/operations/src/contract-drafter.ts) · [Tests](tests/contract-drafter.test.ts) |
-| Autonomous loop | Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
+| Autonomous loop | Scheduled hourly at minute 47 UTC. With AUTONOMY_ENABLED set to true, a bounded loop stores gate-accepted workers on autonomy/workers, rechecks and repairs failures, and can promote a tested set to main at most once a day. This grants no production execution rights. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
-**Built autonomously:** none on this branch yet. They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
+**Autonomously built packages stored in this checkout:** none. Storage does not grant execution rights. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
-**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
+**Release boundary:** the fixed-recipe catalogue factory stages draft PRs; the separate autonomous builder has a switch-controlled, bounded promotion and rollback path for generated packages. Neither establishes unrestricted worker creation, general-purpose orchestration or production deployment.
 A full live scan across private and public repositories is not established by this overview.
 
 See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.
@@ -126,7 +125,7 @@ The core package has no network access. The server owns actor identity, event id
 <!-- eaiwork:generated-architecture:start -->
 ## Architecture and worker map
 
-The first diagram is the implemented catalogue factory path; the organisation below is the target architecture. A successful scheduled run is still required to establish actual operation.
+The first diagram shows the implemented fixed-recipe catalogue factory. The second shows the target work organisation; neither diagram is evidence of a particular live run. The separate autonomous builder follows the contract, sandbox, gate and promotion path described above.
 
 ```mermaid
 flowchart LR
@@ -264,73 +263,79 @@ Stored does not mean active. A reviewed recipe without a stored package is not c
 
 | Phase | Catalogue role | Task type | Checkout status |
 | --- | --- | --- | --- |
-| plannen | Hoofdplanner | `mission-plan` | [Linked component](packages/operations/src/planner.ts) |
-| plannen | Faseplanner | `phase-plan` | Reviewed recipe · package pending |
-| plannen | Taakontleder | `task-decompose` | Reviewed recipe · package pending |
-| plannen | Afhankelijkheidsplanner | `dependency-map` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/) |
-| plannen | Capaciteitsplanner | `capacity-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/resource-planner/) |
-| plannen | Risicoplanner | `risk-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/risk-planner/) |
-| plannen | Herplanner | `mission-replan` | [Linked component](packages/operations/src/replan.ts) |
-| plannen | Doelbeoordelaar | `goal-review` | Design · recipe needed |
-| plannen | Fase-integrator | `phase-integrate` | Design · recipe needed |
-| zoeken | WebSearch | `web-search` | Design · recipe needed |
-| zoeken | Onderzoekszoeker | `research-search` | Design · recipe needed |
-| zoeken | Kennisbankzoeker | `knowledge-search` | Design · recipe needed |
-| zoeken | RepoSearch | `repo-search` | [Linked component](packages/operations/src/reposearch.ts) |
-| zoeken | Documentatiezoeker | `docs-search` | Design · recipe needed |
-| zoeken | Wetgevingszoeker | `legal-search` | Design · recipe needed |
-| zoeken | Bronversiebeheer | `source-version` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-versioner/) |
-| zoeken | Bronontdubbelaar | `source-dedupe` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/) |
-| zoeken | Bronselectie | `source-rank` | Design · recipe needed |
-| analyseren | Documentextractie | `document-extract` | Design · recipe needed |
-| analyseren | Beweringenextractie | `claim-extract` | Design · recipe needed |
-| analyseren | Bronkoppeling | `evidence-map` | Design · recipe needed |
-| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` | Design · recipe needed |
-| analyseren | Onderzoeksmethode | `method-review` | Design · recipe needed |
-| analyseren | Statistische analyse | `stats-analyze` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/) |
-| analyseren | Juridische analyse | `legal-analyze` | Design · recipe needed |
-| analyseren | Datakwaliteit | `data-quality` | Design · recipe needed |
-| analyseren | Eisenanalyse | `requirements-analyze` | Design · recipe needed |
-| analyseren | Architectuuranalyse | `architecture-analyze` | Design · recipe needed |
-| uitvoeren | API-integratie | `api-integrate` | Design · recipe needed |
-| uitvoeren | Webcontent | `content-write` | Design · recipe needed |
-| uitvoeren | TypeScript | `typescript-code` | [Linked component](packages/operations/src/code-worker.ts) |
-| uitvoeren | Python | `python-code` | Design · recipe needed |
-| uitvoeren | SQL | `sql-code` | Design · recipe needed |
-| uitvoeren | HTML/CSS | `html-css` | Design · recipe needed |
-| uitvoeren | Documenten | `document-produce` | Design · recipe needed |
-| uitvoeren | Spreadsheet | `spreadsheet-process` | Design · recipe needed |
-| uitvoeren | Testschrijver | `test-author` | Design · recipe needed |
-| uitvoeren | Codeherstel | `code-refactor` | Design · recipe needed |
-| uitvoeren | Hergebruik | `repo-reuse` | Design · recipe needed |
-| uitvoeren | Worker Builder | `worker-assemble` | [Linked component](packages/operations/src/source-worker-builder.ts) |
-| uitvoeren | Repair Worker | `worker-repair` | Design · recipe needed |
-| uitvoeren | Resultaatopmaak | `artifact-format` | Design · recipe needed |
-| controleren | Citaatcontrole | `citation-check` | Design · recipe needed |
-| controleren | Inhoudelijke broncontrole | `semantic-check` | Design · recipe needed |
-| controleren | Schemavalidatie | `schema-check` | Design · recipe needed |
-| controleren | Unit-testuitvoering | `unit-test` | [Linked component](packages/operations/src/docker-project-suite.ts) |
-| controleren | Beveiligingscontrole | `security-review` | Design · recipe needed |
-| controleren | Licentiecontrole | `license-review` | Design · recipe needed |
-| controleren | Toegankelijkheid | `accessibility-check` | Design · recipe needed |
-| controleren | Regressiecontrole | `regression-check` | Design · recipe needed |
-| controleren | Kwaliteitsmeting | `quality-measure` | [Linked component](packages/operations/src/registry.ts) |
-| samenvoegen | Resultatenintegratie | `result-integrate` | Design · recipe needed |
-| samenvoegen | Samenhangscontrole | `consistency-check` | [Stored fixture candidate](evidence/catalogue-role-factory/consistency-checker/) |
-| samenvoegen | Bronverantwoording | `provenance-report` | Reviewed recipe · package pending |
-| samenvoegen | Oplevercontrole | `delivery-check` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/delivery-check/) |
-| samenvoegen | Overdrachtsnotitie | `handoff-write` | Design · recipe needed |
+| Planning | Mission planner | `mission-plan` | [Linked component](packages/operations/src/planner.ts) |
+| Planning | Phase planner | `phase-plan` | Reviewed recipe · package pending |
+| Planning | Task decomposer | `task-decompose` | Reviewed recipe · package pending |
+| Planning | Dependency mapper | `dependency-map` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/) |
+| Planning | Resource planner | `capacity-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/resource-planner/) |
+| Planning | Risk planner | `risk-plan` | [Stored fixture candidate](evidence/catalogue-role-factory/risk-planner/) |
+| Planning | Replan specialist | `mission-replan` | [Linked component](packages/operations/src/replan.ts) |
+| Planning | Goal reviewer | `goal-review` | Design · recipe needed |
+| Planning | Phase integrator | `phase-integrate` | Design · recipe needed |
+| Discovery | Web search | `web-search` | Design · recipe needed |
+| Discovery | Research discovery | `research-search` | Design · recipe needed |
+| Discovery | Knowledge search | `knowledge-search` | Design · recipe needed |
+| Discovery | Repo search | `repo-search` | [Linked component](packages/operations/src/reposearch.ts) |
+| Discovery | Documentation search | `docs-search` | Design · recipe needed |
+| Discovery | Legal source search | `legal-search` | Design · recipe needed |
+| Discovery | Source versioner | `source-version` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-versioner/) |
+| Discovery | Source deduplicator | `source-dedupe` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/) |
+| Discovery | Source reranker | `source-rank` | Design · recipe needed |
+| Analysis | Document extractor | `document-extract` | Design · recipe needed |
+| Analysis | Claim extractor | `claim-extract` | Design · recipe needed |
+| Analysis | Evidence mapper | `evidence-map` | Design · recipe needed |
+| Analysis | Contradiction reviewer | `contradiction-review` | Design · recipe needed |
+| Analysis | Methodology reviewer | `method-review` | Design · recipe needed |
+| Analysis | Statistics analyzer | `stats-analyze` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/) |
+| Analysis | Legal analyst | `legal-analyze` | Design · recipe needed |
+| Analysis | Data quality analyst | `data-quality` | Design · recipe needed |
+| Analysis | Requirements analyst | `requirements-analyze` | Design · recipe needed |
+| Analysis | Architecture analyst | `architecture-analyze` | Design · recipe needed |
+| Execution | API integration | `api-integrate` | Design · recipe needed |
+| Execution | Web content | `content-write` | Design · recipe needed |
+| Execution | TypeScript code | `typescript-code` | [Linked component](packages/operations/src/code-worker.ts) |
+| Execution | Python code | `python-code` | Design · recipe needed |
+| Execution | SQL code | `sql-code` | Design · recipe needed |
+| Execution | HTML CSS | `html-css` | Design · recipe needed |
+| Execution | Document producer | `document-produce` | Design · recipe needed |
+| Execution | Spreadsheet processor | `spreadsheet-process` | Design · recipe needed |
+| Execution | Test author | `test-author` | Design · recipe needed |
+| Execution | Code refactor | `code-refactor` | Design · recipe needed |
+| Execution | Repository reuse | `repo-reuse` | Design · recipe needed |
+| Execution | Worker assembler | `worker-assemble` | [Linked component](packages/operations/src/source-worker-builder.ts) |
+| Execution | Worker repair | `worker-repair` | Design · recipe needed |
+| Execution | Artifact formatter | `artifact-format` | Design · recipe needed |
+| Review | Citation check | `citation-check` | Design · recipe needed |
+| Review | Semantic check | `semantic-check` | Design · recipe needed |
+| Review | Schema check | `schema-check` | Design · recipe needed |
+| Review | Unit test runner | `unit-test` | [Linked component](packages/operations/src/docker-project-suite.ts) |
+| Review | Security review | `security-review` | Design · recipe needed |
+| Review | License review | `license-review` | Design · recipe needed |
+| Review | Accessibility review | `accessibility-check` | Design · recipe needed |
+| Review | Regression review | `regression-check` | Design · recipe needed |
+| Review | Quality measurement | `quality-measure` | [Linked component](packages/operations/src/registry.ts) |
+| Integration | Result integrator | `result-integrate` | Design · recipe needed |
+| Integration | Consistency checker | `consistency-check` | [Stored fixture candidate](evidence/catalogue-role-factory/consistency-checker/) |
+| Integration | Provenance reporter | `provenance-report` | Reviewed recipe · package pending |
+| Integration | Delivery check | `delivery-check` | [Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/delivery-check/) |
+| Integration | Handoff writer | `handoff-write` | Design · recipe needed |
 
 </details>
 
 The architecture section and role list are checked by `npm run readme:check`. Regenerate the role list with `npm run readme:update`.
 <!-- eaiwork:generated-architecture:end -->
 
-## GitHub worker factory
+## Autonomous worker development
 
-The [legacy candidate factory](.github/workflows/candidate-factory.yml) has two fixed cohorts and reports explicitly when neither produces new code. The [catalogue role factory](.github/workflows/catalogue-role-factory.yml) builds one missing reviewed recipe per round when eligible and passes the exact original package through separate review. The previous reviewed shelf is the input to the next round, not a source of executable uploaded bytes. The factory regenerates the verified recipe locally and logs source hashes and input/output receipts when a prior package actually participates in selection, dependency planning or provenance checks.
+The autonomous builder is separate from the fixed-recipe catalogue factory. It proposes new bounded contracts and implementations rather than repeatedly instantiating the same recipe.
 
-On a successful scheduled run the [staging workflow](.github/workflows/catalogue-candidate-pr.yml) independently rechecks the shelf and creates a durable candidate-only branch plus the generated README and a draft PR. It uses no main writes or merging; repository policy may reject the write or PR creation and the run then reports the failure. Storage on a candidate branch is not production admission. Novel roles outside the current catalogue remain proposal-only until their identity, executable recipe and independent fixtures are approved. No-new-implementation, waiting roles and candidate packages are not counted as active workers. See [the build and review flow](docs/candidate-factory.md).
+- **Contract:** a local model drafts typed input and output, examples and refusal cases. Six handwritten seed contracts provide an initial workload; no implementation or rights are granted by the contract.
+- **Independent implementation:** two local models from different families work from the same contract without sharing code. A deterministic test harness checks their results on generated inputs. Both implementations may still share a semantic error.
+- **Isolation and gate:** the candidate runs without network, host environment variables or write access. The model-free gate checks exact files, repeated answers, hashes and deliberate code mutations. A gate pass is not proof of usefulness or semantic correctness.
+- **Storage, repair and promotion:** when the switch is enabled, accepted packages are stored on `autonomy/workers`, with a hash-chained ledger. Each round tests existing packages again, suspends broken packages and tries repair. Three failed repairs stop that package. At most three new workers per day and one tested promotion to main per day are allowed. The promotion guard can undo the last promotion after repeated test failure.
+- **Operation:** GitHub Actions attempts an hourly round at minute 47 UTC. Schedules can be delayed or skipped. The switch is `AUTONOMY_ENABLED=true`; a run already in progress may finish. Generated packages are not automatically granted execution, publication or production permissions.
+
+See [the autonomous builder and gate](docs/autonomous-builder.md), [its publication policy](proposals/0002-autonomous-workers.md) and [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml). The storage paths and actual test results, rather than a green workflow alone, establish what was built.
 
 ## Run it locally
 
@@ -407,17 +412,17 @@ eai verify-log <data-dir> <witness-dir> <public-key.pem>
 eai bootstrap-witness <data-dir> <witness-dir> <private-key.pem> <public-key.pem>
 ```
 
-## EAIgit: lokale projectcontrole
+## EAIgit: local project checks
 
-EAIgit kan de bestaande EAIwork-projectworkers lokaal uitvoeren zonder projectcode te starten. Gebruik bijvoorbeeld:
+EAIgit runs existing EAIwork project workers locally without executing project scripts:
 
 ```bash
-node packages/cli/src/eai.ts project-check ./mijn-project site ./mijn-operations
+node packages/cli/src/eai.ts project-check ./my-project site ./my-operations
 ```
 
-Inventarisatie, JavaScript-/Python-syntaxiscontrole en advies lopen via de project-engine. Elke uitkomst wordt met een resultaat-hash en broncontext vastgelegd in het **bestaande** EAIwork-operationslog. De console toont het run-ID. Hergebruik dat ID om na een onderbreking dezelfde resultaten opnieuw te controleren. Een mislukt read-only onderdeel krijgt pas na `--retry` een tweede en laatste poging. De oorspronkelijke bron moet bereikbaar blijven. Bij afwijkende resultaten stopt de voortgang.
+The project engine inventories files, checks JavaScript and Python syntax, and records findings, result hashes and source context in the existing operations journal. The console prints a run ID. Reuse that ID to check results after interruption; a failed read-only step gets one final retry only with `--retry`. The original source must remain accessible. Execution stops when results diverge.
 
-Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma werkt. De openbare EAIgit-wizard is nog niet verbonden met deze lokale engine. Een geslaagd operationslog is ook geen onafhankelijk ondertekend testbewijs. Aanpassingen, onbekende projectscripts en publicatie zijn geen onderdeel van dit commando.
+This read-only check does not establish that a website or program works, and its journal is not independently signed test evidence. The public EAIgit wizard is not connected to this local engine. Editing project files, executing unknown scripts and publishing are outside this command.
 
 ## Repository map
 
@@ -436,7 +441,8 @@ Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma wer
 | `schema/v0.1` | Draft JSON Schema. Not yet enforced in code. |
 | `conformance` | Behavioral vectors any compatible implementation should pass. |
 | `packs` | Example packs. Current data is invented demo data. |
-| `evidence` | Research bibliography with a source type for every claim. |
+| `evidence` | Research bibliography, reviewed current and legacy catalogue worker packages, certificates and trial supervisor evidence. |
+| `generated` | Autonomously generated packages and their ledger when present in the checkout. |
 | `proposals` | Design proposals. |
 | `docs` | Architecture and interface notes. |
 
@@ -458,16 +464,15 @@ Dit is lokaal en alleen-lezen. Het bewijst niet dat een website of programma wer
 
 The normative behavior of the status ladder lives in `conformance/vectors/`. The server trust boundaries in [SECURITY.md](SECURITY.md) are normative as well and are enforced by `tests/server.test.ts`; they are not yet expressed as vectors. If this README, the specification and a conformance vector disagree, the mismatch should be fixed explicitly in a PR.
 
-## Uitvoerbare codeproef (0.2.0-rc.1)
+## Executable code proof
 
-De lokale codeplan-API geeft bij elk plan een `proof` terug. Alleen na een geslaagde, werkelijk uitgevoerde Docker-projecttest op de huidige geplande bron- en testbestanden staat `proof.status` op `current`. Bij gewijzigde of ongeteste bestanden binnen dat manifest wordt dit `stale`. Een testverklaring geldt niet voor bestanden buiten het plan en maakt geen willekeurige inhoudelijke atoomclaim `proven`.
+The local code-plan API returns a `proof` for every plan. A successful Docker project test on the exact planned source and test files makes its status `current`; changed or untested manifest files make it `stale`. That proof covers only the plan and does not establish unrelated evidence claims.
 
-`npm test` voert de gewone controles uit. De CI voert daarnaast verplichte Docker-proeven en de afzonderlijke eerste productproef uit. Voor die productproef is een echt Ollama-model verplicht. Zonder model stopt de proef. Zie [documentatie](docs/index.md) en [wijzigingen](CHANGELOG.md).
+`npm test` runs the ordinary checks. CI also runs required Docker tests and a separate first-product proof using a real local Ollama model. See [documentation](docs/index.md) and [release history](CHANGELOG.md).
 
 ## Current limits
 
-Not built yet: production authentication, a database, full schema enforcement at runtime, pack authoring UI, user testing or an independently reviewed end-to-end source-provenance/semantic verification flow. The persistent local execution layer runs on one machine. GitHub builds, checks and public-intake pilots are separate; they are not a shared live worker pool. There is no general autonomous planner or web search. The operations journal is hash-chained but not signed into an external witness like the evidence log. The test guards stop a change that fakes a pass in the direct ways; they are not a sandbox against hostile code inside the test process, which is why a person still reads a change before it is applied. Work from pull requests #33-#37 and #48 is not included: it overlaps with the release dossier and code worker that are, and needs a deliberate comparison. A local Ollama provider, synthetic DEV benchmarks and an experimental atom-versus-whole comparator exist, but they do not establish real-world benefit.
-
-## Interface direction
-
-The repository presentation and workbench borrow only **presentation patterns** from strong contemporary AI repositories: a concise first screen, a system diagram before deep documentation, progressive disclosure, visible operational status and short paths from concept to runnable example. EAI work uses its own copy, diagrams, colors and information model. See `docs/interface-notes.md` for the references and translation choices.
+- The local workbench is not a production multi-user authentication or database service. Full runtime schema enforcement, pack authoring UI and independent end-to-end semantic evidence verification remain incomplete.
+- Local workers, scheduled catalogue builds and autonomous candidate generation are distinct execution paths. They do not form a generally available self-organising production worker pool.
+- The operations journal is hash-chained but does not have the evidence ledger's separate signed witness. Model-generated tests can share semantic mistakes, and a passing test does not grant authority.
+- Synthetic benchmarks and the experimental atom-versus-whole comparison do not establish real-world benefit. See [interface notes](docs/interface-notes.md) for the documented design references.
