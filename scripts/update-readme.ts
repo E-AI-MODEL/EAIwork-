@@ -30,19 +30,19 @@ const features=[
   {name:"Twice-daily GitHub pilot",file:".github/workflows/repo-review.yml",test:"tests/repo-review-checkpoint.test.ts",
     scope:"Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run."},
   {"name":"Catalogue candidate recovery","file":"packages/operations/src/catalogue-builder.ts","test":"tests/catalogue-builder.test.ts","scope":"Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint."},
-  {"name":"Candidate factory and supervisors","file":".github/workflows/candidate-factory.yml","test":"tests/candidate-cohort.test.ts","scope":"Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort."},
+  {"name":"Candidate factory and supervisors","file":".github/workflows/candidate-factory.yml","test":"tests/candidate-cohort.test.ts","scope":"Historical fixed cohorts of 100 text-processing variants each, independently reviewed. Once exhausted, the workflow reports no new implementation. Three trial supervisors coordinated local candidate tasks in the first cohort."},
   {"name":"Catalogue role factory","file":".github/workflows/catalogue-role-factory.yml","test":"tests/catalogue-role-factory.test.ts","scope":"Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains."},
   {"name":"New-role proposal pair","file":"packages/operations/src/catalogue-proposals.ts","test":"tests/catalogue-proposals.test.ts","scope":"The local model drafts an existing gap assignment and separate novel-role proposal. Both remain inert until reviewed code and independent fixtures are approved."},
   {name:"Strict build contract",file:"packages/operations/src/build-contract.ts",test:"tests/build-contract.test.ts",
     scope:"Turns a role proposal into closed input and output shapes, examples and refusals. Incomplete, contradictory or duplicate contracts are refused. A contract grants no status or permission."},
   {name:"Autonomous worker builder",file:"packages/operations/src/autonomous-builder.ts",test:"tests/autonomous-builder.test.ts",
     scope:"One local model writes code for a contract, another writes its own version without seeing it, and both must agree on generated inputs. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker."},
-  {name:"Autonomy gate (trial)",file:"packages/operations/src/autonomy-gate.ts",test:"tests/autonomy-gate.test.ts",
+  {name:"Autonomy gate",file:"packages/operations/src/autonomy-gate.ts",test:"tests/autonomy-gate.test.ts",
     scope:"Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge."},
   {name:"Contract drafter and seed contracts",file:"packages/operations/src/contract-drafter.ts",test:"tests/contract-drafter.test.ts",
     scope:"Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation."},
   {name:"Autonomous loop",file:"packages/operations/src/autonomy-round.ts",test:"tests/autonomy-round.test.ts",
-    scope:"Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch."},
+    scope:"Scheduled hourly at minute 47 UTC. With AUTONOMY_ENABLED set to true, a bounded loop stores gate-accepted workers on autonomy/workers, rechecks and repairs failures, and can promote a tested set to main at most once a day. This grants no production execution rights."},
   {name:"Factory work by factory workers",file:"packages/operations/src/factory-round.ts",test:"tests/factory-round.test.ts",
     scope:"Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
@@ -98,7 +98,6 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     "",
     "Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml) · [automatic candidate staging](.github/workflows/catalogue-candidate-pr.yml) · [README maintenance](.github/workflows/readme-sync.yml). Each round records input/output, worker-source and receipt hashes, selection, blocked dependencies, build result and independent review. An empty round explicitly reports no new implementation; an unavailable prior shelf or failed check stops the chain.",
     "",
-    "",
     "| Part | What it does | Evidence |",
     "| --- | --- | --- |",
     ...keep,
@@ -106,11 +105,11 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     "**Worker catalogue:** "+links.length+" of "+WORKER_BLUEPRINTS.length+
       " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. The checkout stores "+inventory.modern.size+" current factory role packages and "+inventory.legacy.size+" earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.",
     "",
-    "**Built autonomously:** "+(autonomousRows().map(id=>"["+id+"](generated/workers/"+id+"/)").join(", ")||"none on this branch yet")+". They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).",
+    "**Autonomously built packages stored in this checkout:** "+(autonomousRows().map(id=>"["+id+"](generated/workers/"+id+"/)").join(", ")||"none")+". Storage does not grant execution rights. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.",
     "",
     "The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.",
     "",
-    "**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.",
+    "**Release boundary:** the fixed-recipe catalogue factory stages draft PRs; the separate autonomous builder has a switch-controlled, bounded promotion and rollback path for generated packages. Neither establishes unrestricted worker creation, general-purpose orchestration or production deployment.",
     "A full live scan across private and public repositories is not established by this overview.",
     "",
     "See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.",
@@ -168,7 +167,9 @@ function operational(){
 }
 
 export function renderArchitecture(){
-  const rows=organisation.rows.map(r=>"| "+r.group+" | "+r.name+" | \x60"+r.taskKind+"\x60 | "+(r.source?"["+STATE[r.state]+"]("+r.source+")":STATE[r.state])+" |");
+  const phaseNames={plannen:"Planning",zoeken:"Discovery",analyseren:"Analysis",uitvoeren:"Execution",controleren:"Review",samenvoegen:"Integration"} as const;
+  const englishRole=(id:string)=>id.split("-").map(part=>({websearch:"Web search",api:"API",typescript:"TypeScript",sql:"SQL",html:"HTML",css:"CSS"} as Record<string,string>)[part]??part).join(" ").replace(/^./,ch=>ch.toUpperCase());
+  const rows=organisation.rows.map(r=>"| "+phaseNames[r.group as keyof typeof phaseNames]+" | "+englishRole(r.id)+" | \x60"+r.taskKind+"\x60 | "+(r.source?"["+STATE[r.state]+"]("+r.source+")":STATE[r.state])+" |");
   return [
   "## Architecture and worker map",
   "",

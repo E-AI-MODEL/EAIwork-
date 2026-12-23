@@ -29,8 +29,8 @@ on:
       - 'scripts/factory-round.ts'
       - 'tests/factory-round.test.ts'
   schedule:
-    # Several chances: GitHub skips many scheduled runs. Extra rounds find nothing new and change nothing.
-    - cron: '47 2,8,14,20 * * *'
+    # Hourly scheduling; GitHub may delay or skip runs. The existing per-day limits and switch remain in force.
+    - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
       resume:

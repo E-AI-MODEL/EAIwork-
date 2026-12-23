@@ -34,7 +34,7 @@ De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gev
 
 `isolated-candidate.ts` draait de code in een container zonder netwerk, schrijfrechten of omgevingsvariabelen van de host. De container krijgt alleen invoer. De verwachte antwoorden blijven erbuiten, dus code kan geen geslaagde test voorspiegelen. Alles wordt twee keer gevraagd, in omgekeerde volgorde, zodat geheugen of toeval zichtbaar wordt.
 
-De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol, hoogstens twee startcontracten en één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
+De workflow `autonomous-builder` probeert dit ieder uur om minuut 47 UTC voor een vaste ijkrol, hoogstens twee startcontracten en één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Een bouw levert een artifact op; de afzonderlijke kringloop kan een toegelaten pakket bewaren en binnen de bestaande grenzen promoveren. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
 
 **Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Modellen delen fouten (`kim-2025` in de [bibliografie](../evidence/bibliography.yaml)). Of twee families dat hier genoeg verkleinen, is niet gemeten.
 
@@ -58,7 +58,7 @@ Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen 
 
 ## Kringloop
 
-Vier keer per dag probeert GitHub een ronde te starten; overgeslagen rondes zijn normaal. Een ronde doet dit:
+Ieder uur om minuut 47 UTC probeert GitHub een ronde te starten; overgeslagen rondes zijn normaal. Een ronde doet dit:
 
 1. **Bewaken.** Zakt `main` na de laatste promotie twee keer voor zijn tests, dan wordt precies die promotie teruggedraaid.
 2. **Plannen.** De fabriek kiest met haar eigen workers wat er gebouwd wordt, hoogstens twee startcontracten per ronde. Kapotte gaan voor. Zie hieronder.

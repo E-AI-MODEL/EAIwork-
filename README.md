@@ -4,7 +4,7 @@
 
 # EAI work
 
-**Nieuw of opnieuw beginnen?** [Start EAIwork op je eigen computer in drie minuten](docs/START-HIER.md). Dit is de korte Nederlandstalige handleiding, met het juiste startcommando en het verschil tussen de demo en een echte lokale sessie.
+**New to EAIwork?** [Start EAIwork on your own computer in three minutes](docs/START-HIER.md) (Dutch guide). It explains the starting command and the difference between the demo and a persistent local session.
 
 **Split work into the smallest checkable questions. Keep evidence and its origin visible. Derive status instead of editing it.**
 
@@ -22,7 +22,6 @@ Every hour, GitHub Actions starts the catalogue factory on main (minute 23 UTC; 
 
 Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml) · [automatic candidate staging](.github/workflows/catalogue-candidate-pr.yml) · [README maintenance](.github/workflows/readme-sync.yml). Each round records input/output, worker-source and receipt hashes, selection, blocked dependencies, build result and independent review. An empty round explicitly reports no new implementation; an unavailable prior shelf or failed check stops the chain.
 
-
 | Part | What it does | Evidence |
 | --- | --- | --- |
 | GitHub account intake | Finds visible repositories and reports skipped or unavailable checks. | [Code](packages/operations/src/account-intake.ts) · [Tests](tests/account-intake.test.ts) |
@@ -34,24 +33,24 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Live worker coverage check | Separately checks worker certificates and hosted evidence on the same commit. Incomplete coverage is not merge-ready. | [Code](packages/operations/src/live-worker-coverage.ts) · [Tests](tests/live-worker-coverage.test.ts) |
 | Twice-daily GitHub pilot | Defines two scheduled rounds for two public repositories, with journal restore. The workflow file does not prove a live run. | [Code](.github/workflows/repo-review.yml) · [Tests](tests/repo-review-checkpoint.test.ts) |
 | Catalogue candidate recovery | Builds approved missing packages and quarantines byte or contract drift; a separate reviewer checks the checkpoint. | [Code](packages/operations/src/catalogue-builder.ts) · [Tests](tests/catalogue-builder.test.ts) |
-| Candidate factory and supervisors | Builds 100 certified candidate variants per cohort. A separate job verifies them. Three trial supervisors coordinate local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
+| Candidate factory and supervisors | Historical fixed cohorts of 100 text-processing variants each, independently reviewed. Once exhausted, the workflow reports no new implementation. Three trial supervisors coordinated local candidate tasks in the first cohort. | [Code](.github/workflows/candidate-factory.yml) · [Tests](tests/candidate-cohort.test.ts) |
 | Catalogue role factory | Builds one missing reviewed role, verifies exact source and retains the original certificate. Reports no new implementation when no reviewed recipe remains. | [Code](.github/workflows/catalogue-role-factory.yml) · [Tests](tests/catalogue-role-factory.test.ts) |
 | New-role proposal pair | The local model drafts an existing gap assignment and separate novel-role proposal. Both remain inert until reviewed code and independent fixtures are approved. | [Code](packages/operations/src/catalogue-proposals.ts) · [Tests](tests/catalogue-proposals.test.ts) |
 | Strict build contract | Turns a role proposal into closed input and output shapes, examples and refusals. Incomplete, contradictory or duplicate contracts are refused. A contract grants no status or permission. | [Code](packages/operations/src/build-contract.ts) · [Tests](tests/build-contract.test.ts) |
 | Autonomous worker builder | One local model writes code for a contract, another writes its own version without seeing it, and both must agree on generated inputs. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker. | [Code](packages/operations/src/autonomous-builder.ts) · [Tests](tests/autonomous-builder.test.ts) |
-| Autonomy gate (trial) | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
+| Autonomy gate | Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge. | [Code](packages/operations/src/autonomy-gate.ts) · [Tests](tests/autonomy-gate.test.ts) |
 | Contract drafter and seed contracts | Drafts a contract with a local model in small steps and keeps only examples it answers the same way twice. Six hand-written seed contracts give the builder a start; they contain no implementation. | [Code](packages/operations/src/contract-drafter.ts) · [Tests](tests/contract-drafter.test.ts) |
-| Autonomous loop | Stores workers that pass the gate on a separate branch, rechecks them every round, switches off and rebuilds what broke, and promotes a tested set to main at most once a day. Off unless a person sets the switch. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
+| Autonomous loop | Scheduled hourly at minute 47 UTC. With AUTONOMY_ENABLED set to true, a bounded loop stores gate-accepted workers on autonomy/workers, rechecks and repairs failures, and can promote a tested set to main at most once a day. This grants no production execution rights. | [Code](packages/operations/src/autonomy-round.ts) · [Tests](tests/autonomy-round.test.ts) |
 | Factory work by factory workers | Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt. | [Code](packages/operations/src/factory-round.ts) · [Tests](tests/factory-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
 **Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
-**Built autonomously:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). They passed a code test and have no permission to run by that. See [the autonomous builder](docs/autonomous-builder.md).
+**Autonomously built packages stored in this checkout:** [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
-**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.
+**Release boundary:** the fixed-recipe catalogue factory stages draft PRs; the separate autonomous builder has a switch-controlled, bounded promotion and rollback path for generated packages. Neither establishes unrestricted worker creation, general-purpose orchestration or production deployment.
 A full live scan across private and public repositories is not established by this overview.
 
 See [repository intake and worker setup](docs/repository-intake.md). This section is generated with `npm run readme:update`.
@@ -289,62 +288,62 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 
 | Phase | Catalogue role | Task type | Status here |
 | --- | --- | --- | --- |
-| plannen | Hoofdplanner | `mission-plan` | [Component](packages/operations/src/planner.ts) |
-| plannen | Faseplanner | `phase-plan` | Reviewed recipe, no package |
-| plannen | Taakontleder | `task-decompose` | Reviewed recipe, no package |
-| plannen | Afhankelijkheidsplanner | `dependency-map` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) |
-| plannen | Capaciteitsplanner | `capacity-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/resource-planner/worker.ts) |
-| plannen | Risicoplanner | `risk-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/risk-planner/worker.ts) |
-| plannen | Herplanner | `mission-replan` | [Component](packages/operations/src/replan.ts) |
-| plannen | Doelbeoordelaar | `goal-review` | Contract written, not built yet |
-| plannen | Fase-integrator | `phase-integrate` | [Ready for factory use, not used yet](generated/workers/phase-integrator/worker.js) |
-| zoeken | WebSearch | `web-search` | Design only |
-| zoeken | Onderzoekszoeker | `research-search` | Design only |
-| zoeken | Kennisbankzoeker | `knowledge-search` | Design only |
-| zoeken | RepoSearch | `repo-search` | [Component](packages/operations/src/reposearch.ts) |
-| zoeken | Documentatiezoeker | `docs-search` | Design only |
-| zoeken | Wetgevingszoeker | `legal-search` | Design only |
-| zoeken | Bronversiebeheer | `source-version` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) |
-| zoeken | Bronontdubbelaar | `source-dedupe` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) |
-| zoeken | Bronselectie | `source-rank` | Design only |
-| analyseren | Documentextractie | `document-extract` | Design only |
-| analyseren | Beweringenextractie | `claim-extract` | Design only |
-| analyseren | Bronkoppeling | `evidence-map` | Design only |
-| analyseren | Tegenstrijdigheidsanalyse | `contradiction-review` | Contract written, not built yet |
-| analyseren | Onderzoeksmethode | `method-review` | Design only |
-| analyseren | Statistische analyse | `stats-analyze` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) |
-| analyseren | Juridische analyse | `legal-analyze` | Design only |
-| analyseren | Datakwaliteit | `data-quality` | Design only |
-| analyseren | Eisenanalyse | `requirements-analyze` | Contract written, not built yet |
-| analyseren | Architectuuranalyse | `architecture-analyze` | Design only |
-| uitvoeren | API-integratie | `api-integrate` | Design only |
-| uitvoeren | Webcontent | `content-write` | Design only |
-| uitvoeren | TypeScript | `typescript-code` | [Component](packages/operations/src/code-worker.ts) |
-| uitvoeren | Python | `python-code` | Design only |
-| uitvoeren | SQL | `sql-code` | Design only |
-| uitvoeren | HTML/CSS | `html-css` | Design only |
-| uitvoeren | Documenten | `document-produce` | Design only |
-| uitvoeren | Spreadsheet | `spreadsheet-process` | Design only |
-| uitvoeren | Testschrijver | `test-author` | Design only |
-| uitvoeren | Codeherstel | `code-refactor` | Design only |
-| uitvoeren | Hergebruik | `repo-reuse` | Design only |
-| uitvoeren | Worker Builder | `worker-assemble` | [Component](packages/operations/src/source-worker-builder.ts) |
-| uitvoeren | Repair Worker | `worker-repair` | Design only |
-| uitvoeren | Resultaatopmaak | `artifact-format` | Design only |
-| controleren | Citaatcontrole | `citation-check` | Design only |
-| controleren | Inhoudelijke broncontrole | `semantic-check` | Design only |
-| controleren | Schemavalidatie | `schema-check` | [Ready for factory use, not used yet](generated/workers/schema-check/worker.js) |
-| controleren | Unit-testuitvoering | `unit-test` | [Component](packages/operations/src/docker-project-suite.ts) |
-| controleren | Beveiligingscontrole | `security-review` | Design only |
-| controleren | Licentiecontrole | `license-review` | Design only |
-| controleren | Toegankelijkheid | `accessibility-check` | Design only |
-| controleren | Regressiecontrole | `regression-check` | Design only |
-| controleren | Kwaliteitsmeting | `quality-measure` | [Component](packages/operations/src/registry.ts) |
-| samenvoegen | Resultatenintegratie | `result-integrate` | [Ready for factory use, not used yet](generated/workers/result-integrator/worker.js) |
-| samenvoegen | Samenhangscontrole | `consistency-check` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/consistency-checker/worker.ts) |
-| samenvoegen | Bronverantwoording | `provenance-report` | Reviewed recipe, no package |
-| samenvoegen | Oplevercontrole | `delivery-check` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) |
-| samenvoegen | Overdrachtsnotitie | `handoff-write` | Design only |
+| Planning | Mission planner | `mission-plan` | [Component](packages/operations/src/planner.ts) |
+| Planning | Phase planner | `phase-plan` | Reviewed recipe, no package |
+| Planning | Task decomposer | `task-decompose` | Reviewed recipe, no package |
+| Planning | Dependency mapper | `dependency-map` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) |
+| Planning | Resource planner | `capacity-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/resource-planner/worker.ts) |
+| Planning | Risk planner | `risk-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/risk-planner/worker.ts) |
+| Planning | Replan specialist | `mission-replan` | [Component](packages/operations/src/replan.ts) |
+| Planning | Goal reviewer | `goal-review` | Contract written, not built yet |
+| Planning | Phase integrator | `phase-integrate` | [Ready for factory use, not used yet](generated/workers/phase-integrator/worker.js) |
+| Discovery | Web search | `web-search` | Design only |
+| Discovery | Research discovery | `research-search` | Design only |
+| Discovery | Knowledge search | `knowledge-search` | Design only |
+| Discovery | Repo search | `repo-search` | [Component](packages/operations/src/reposearch.ts) |
+| Discovery | Documentation search | `docs-search` | Design only |
+| Discovery | Legal source search | `legal-search` | Design only |
+| Discovery | Source versioner | `source-version` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) |
+| Discovery | Source deduplicator | `source-dedupe` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) |
+| Discovery | Source reranker | `source-rank` | Design only |
+| Analysis | Document extractor | `document-extract` | Design only |
+| Analysis | Claim extractor | `claim-extract` | Design only |
+| Analysis | Evidence mapper | `evidence-map` | Design only |
+| Analysis | Contradiction reviewer | `contradiction-review` | Contract written, not built yet |
+| Analysis | Methodology reviewer | `method-review` | Design only |
+| Analysis | Statistics analyzer | `stats-analyze` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) |
+| Analysis | Legal analyst | `legal-analyze` | Design only |
+| Analysis | Data quality analyst | `data-quality` | Design only |
+| Analysis | Requirements analyst | `requirements-analyze` | Contract written, not built yet |
+| Analysis | Architecture analyst | `architecture-analyze` | Design only |
+| Execution | API integration | `api-integrate` | Design only |
+| Execution | Web content | `content-write` | Design only |
+| Execution | TypeScript code | `typescript-code` | [Component](packages/operations/src/code-worker.ts) |
+| Execution | Python code | `python-code` | Design only |
+| Execution | SQL code | `sql-code` | Design only |
+| Execution | HTML CSS | `html-css` | Design only |
+| Execution | Document producer | `document-produce` | Design only |
+| Execution | Spreadsheet processor | `spreadsheet-process` | Design only |
+| Execution | Test author | `test-author` | Design only |
+| Execution | Code refactor | `code-refactor` | Design only |
+| Execution | Repository reuse | `repo-reuse` | Design only |
+| Execution | Worker assembler | `worker-assemble` | [Component](packages/operations/src/source-worker-builder.ts) |
+| Execution | Worker repair | `worker-repair` | Design only |
+| Execution | Artifact formatter | `artifact-format` | Design only |
+| Review | Citation check | `citation-check` | Design only |
+| Review | Semantic check | `semantic-check` | Design only |
+| Review | Schema check | `schema-check` | [Ready for factory use, not used yet](generated/workers/schema-check/worker.js) |
+| Review | Unit test runner | `unit-test` | [Component](packages/operations/src/docker-project-suite.ts) |
+| Review | Security review | `security-review` | Design only |
+| Review | License review | `license-review` | Design only |
+| Review | Accessibility review | `accessibility-check` | Design only |
+| Review | Regression review | `regression-check` | Design only |
+| Review | Quality measurement | `quality-measure` | [Component](packages/operations/src/registry.ts) |
+| Integration | Result integrator | `result-integrate` | [Ready for factory use, not used yet](generated/workers/result-integrator/worker.js) |
+| Integration | Consistency checker | `consistency-check` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/consistency-checker/worker.ts) |
+| Integration | Provenance reporter | `provenance-report` | Reviewed recipe, no package |
+| Integration | Delivery check | `delivery-check` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) |
+| Integration | Handoff writer | `handoff-write` | Design only |
 
 </details>
 
