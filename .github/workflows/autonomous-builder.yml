@@ -11,6 +11,11 @@ on:
       - 'packages/operations/src/local-model.ts'
       - 'scripts/autonomous-build.ts'
       - 'tests/autonomous-builder.test.ts'
+      - 'packages/operations/src/mutants.ts'
+      - 'packages/operations/src/autonomy-gate.ts'
+      - 'scripts/autonomy-gate.ts'
+      - 'conformance/gate/**'
+      - 'tests/autonomy-gate.test.ts'
   schedule:
     - cron: '47 2 * * *'
   workflow_dispatch: {}
@@ -29,12 +34,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       - run: docker pull node:22-alpine
-      - name: Require real, unskipped isolation tests
+      - name: Require real, unskipped isolation and gate tests
         env:
           EAI_DOCKER_SMOKE: "1"
         run: |
           set -euo pipefail
-          node --test tests/autonomous-builder.test.ts | tee isolation.tap
+          node --test tests/autonomous-builder.test.ts tests/autonomy-gate.test.ts | tee isolation.tap
           grep -q '^# skipped 0$' isolation.tap
           grep -q '^# fail 0$' isolation.tap
   build:
@@ -89,3 +94,37 @@ jobs:
           path: ${{ runner.temp }}/build/
           if-no-files-found: error
           retention-days: 30
+  gate:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [calibration, catalogue]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: autonomous-build-${{ matrix.mode }}
+          path: ${{ runner.temp }}/build
+      # Trial mode. The verdict is recorded; there is no write access to act on it.
+      - name: Judge the stored build without a model
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          node scripts/autonomy-gate.ts "$RUNNER_TEMP/build" "$RUNNER_TEMP/verdict.json"
+          { echo "## Gate: $MODE"; echo '```json'; cat "$RUNNER_TEMP/verdict.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Gate $MODE::$(jq -c '{role,decision,reason,proven,faults}' "$RUNNER_TEMP/verdict.json")"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: autonomy-verdict-${{ matrix.mode }}
+          path: ${{ runner.temp }}/verdict.json
+          if-no-files-found: error
+          retention-days: 90

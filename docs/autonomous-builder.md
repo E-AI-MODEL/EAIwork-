@@ -31,3 +31,23 @@ De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gev
 De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol en voor één ontbrekende catalogusrol. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
 
 **Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Twee modelfamilies maken dat minder waarschijnlijk, niet onmogelijk.
+
+## Poort
+
+`packages/operations/src/autonomy-gate.ts` beslist zonder taalmodel. De poort gelooft niets wat een kandidaat over zichzelf zegt en stelt alles opnieuw vast:
+
+1. **Paden:** precies vier nieuwe bestanden in `generated/workers/<rol>/`, verder niets.
+2. **Contract:** opnieuw gelezen, zonder rechten en geen dubbel gedrag.
+3. **Code:** één functie zonder imports, netwerk, tijd, toeval of toegang tot het proces.
+4. **Testgevallen:** volledig en niet overgenomen uit de voorbeelden.
+5. **Bouwverslag:** hoort bij precies deze bytes; schrijver en tester zijn verschillende modellen.
+6. **Antwoorden:** alles opnieuw gedraaid, twee keer, in omgekeerde volgorde.
+7. **Fouten inbouwen:** de code wordt tot 24 keer bewust kapotgemaakt. De testgevallen moeten minstens 80% daarvan merken. Niet 100%, want sommige wijzigingen veranderen niets aan het gedrag.
+
+Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen maximaal drie workers per dag bij. Werkt de sandbox niet, dan is de uitslag `unavailable` en nooit een goedkeuring.
+
+`conformance/gate/refused.json` bevat 40 foute en vijandige kandidaten met de verwachte reden. Die lijst mag alleen groeien. CI draait ze allemaal in echte containers.
+
+**Proefstand.** De workflow legt het oordeel vast en heeft geen schrijfrechten. Nog niet gebouwd: pull requests openen, mergen, het dagtotaal bijhouden en zelf herstellen.
+
+**Wat de poort niet bewijst:** dat het contract verstandig is, dat de worker nuttig is, of dat de modelnamen in het bouwverslag kloppen. Die laatste moeten later uit de workflow-run zelf komen. Een toegelaten worker hoort ook in gebruik in de container te blijven.
