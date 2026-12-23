@@ -38,7 +38,8 @@ test("the writer never sees the tester's cases, even after failing them",async()
 test("the writer does hear which contract example failed",async()=>{
   const log:string[]=[];
   await buildCandidate({contract,writer:author("w",[code(good.replace("input.ids.length }","1 }")),code(good)],log),tester:author("t",[code(second)]),run:inProcess});
-  assert.match(log[1],/for input \{"ids":\[\]\} expected \{"count":0\} but got \{"count":1\}/);
+  assert.match(log[1],/for input \{"ids":\[\]\} count must be 0 but was 1/);
+  assert.ok(log[1].includes("return { count: 1 }"),"the author gets its own code back");assert.ok(!log[1].includes("seen.add(id)"),"never the other author's code");
 });
 test("building stops after three attempts and keeps no source",async()=>{
   const b=await buildCandidate({contract,writer:author("w",[code(table)]),tester:author("t",[code(second)]),run:inProcess});

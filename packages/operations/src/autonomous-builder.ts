@@ -139,6 +139,12 @@ export function feedback(verdict:Verdict,cases:readonly Case[],open:number):stri
   const i=verdict.wrong.find(x=>x<open);
   if(i===undefined)return "all examples pass, but "+verdict.wrong.length+" other cases do not; the general rule is wrong";
   const c=cases[i],seen=verdict.observations[i];
+  // Naming the wrong field points a small model at one line instead of the whole answer.
+  const fields=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+  if("output" in c&&seen.kind==="value"&&fields(c.output)&&fields(seen.value)){
+    const want=c.output,got=seen.value,off=Object.keys(want).filter(k=>canonical(want[k])!==canonical(got[k]??null)),right=Object.keys(want).filter(k=>!off.includes(k));
+    if(off.length)return "for input "+brief(c.input)+" "+off.map(k=>k+" must be "+brief(want[k])+" but was "+(k in got?brief(got[k]):"missing")).join(" and ")+(right.length?"; "+right.join(" and ")+" was right":"");
+  }
   return "for input "+brief(c.input)+" expected "+("refused" in c?"a thrown invalid input error":brief(c.output))+
     " but got "+(seen.kind==="value"?brief(seen.value):seen.kind==="refused"?"a thrown invalid input error":"a crash");
 }
@@ -146,14 +152,14 @@ export function feedback(verdict:Verdict,cases:readonly Case[],open:number):stri
 /** Ask one author for a version that passes the given cases. `then` may still refuse a passing version. */
 async function write(author:Author,contract:BuildContract,cases:Case[],open:number,run:RunCandidate,max:number,log:string[],
   then:(source:string)=>Promise<string|null>=async()=>null):Promise<string|null>{
-  const text="Contract: "+visible(contract);let hint="";
+  const text="Contract: "+visible(contract);let hint="",last="";
   for(let attempt=1;attempt<=max;attempt++){
-    const answer=await author.ask({system:WRITER,attempt,user:text+(hint?"\nYour previous code failed: "+hint+". Return corrected complete code.":"")});
+    const answer=await author.ask({system:WRITER,attempt,user:text+(hint?(last?"\nYour previous code:\n"+last:"")+"\nYour previous code failed: "+hint+". Keep what is right, change what causes this, and return the corrected complete code.":"")});
     let source:string;
     try{
       const {code}=jsonObject(answer,["code"]);
       if(typeof code!=="string")throw new Refused("code:string-required");
-      source=normalizeModule(code);
+      source=normalizeModule(code);last=source.slice(0,3000);
       const problem=sourceProblem(source);if(problem)throw new Refused("source:"+problem);
     }catch(e){if(!(e instanceof Refused))throw e;log.push(e.issue);hint=HINTS[e.issue]??e.issue;continue;}
     const verdict=await checkCandidate(contract,source,cases,run);

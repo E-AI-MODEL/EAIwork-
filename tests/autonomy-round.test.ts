@@ -5,9 +5,10 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFi
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {appendLedger,readLedger} from "../packages/operations/src/autonomy-ledger.ts";
-import {LEDGER,loadLedger,runRound,verifyStore} from "../packages/operations/src/autonomy-round.ts";
+import {LEDGER,bundleName,loadLedger,runRound,verifyStore} from "../packages/operations/src/autonomy-round.ts";
 import {buildCandidate} from "../packages/operations/src/autonomous-builder.ts";
-import {canonical} from "../packages/operations/src/build-contract.ts";
+import {bundleHash} from "../packages/operations/src/factory-execution.ts";
+import {canonical,sha256} from "../packages/operations/src/build-contract.ts";
 import {seedContracts} from "../packages/operations/src/seed-contracts.ts";
 import type {RunCandidate} from "../packages/operations/src/isolated-candidate.ts";
 
@@ -128,6 +129,18 @@ test("Git rehearsal: store, promote once a day, undo a bad promotion and wait fo
   assert.match(past("promote"),/was undone. Start this workflow/);
   await go(d.data,d.builds(),{resume:{target:"promotion",person:"E-AI-MODEL"}});
   assert.match(past("promote"),/Promoted to main/);
+  // Another day with the same workers. Nothing new: main stays. First accepted use: main learns about it, once.
+  let day=1;const next=()=>{day++;const fake=join(d.dir,"bin");writeFileSync(join(fake,"date"),"#!/bin/sh\necho 2030-01-0"+day+"\n",{mode:0o755});
+    return sh("promote",d.data,{GIT_COMMITTER_DATE:"2030-01-0"+day+"T00:00:00Z",PATH:fake+":"+process.env.PATH});};
+  let prev="0".repeat(64);const receipt=(seq:number)=>{const run=seq+"-1",input={},hash=sha256(canonical(input)),w=readLedger(readFileSync(join(d.data,LEDGER),"utf8")).workers["schema-check"].subject;
+    const b:any={format:"eaiwork-factory-receipts-v1",seq,run,commit:"x",at:"2030-01-01T00:00:00.000Z",prev,workerHead:"x",gaps:[],decisions:{},
+      receipts:[{id:run+":check-records",task:"check-records",worker:"schema-check",origin:"generated",sourceSha256:w.sourceSha256,inputs:input,outputs:input,inputSha256:hash,outputSha256:hash,result:"accepted",reason:null}]};
+    b.hash=bundleHash(b);prev=b.hash;mkdirSync(join(d.data,"generated/receipts"),{recursive:true});writeFileSync(join(d.data,"generated/receipts",bundleName(b)),JSON.stringify(b)+"\n");};
+  const tip=()=>git(origin,"rev-parse","main");let was=tip();
+  assert.match(next(),/already has these workers/);assert.equal(tip(),was);assert.equal(git(repo,"status","--porcelain"),"");
+  receipt(1);assert.match(next(),/Promoted to main/);assert.notEqual(tip(),was);was=tip();
+  assert.match(git(origin,"show","main:README.md"),/\[Used by the factory\]\(generated\/workers\/schema-check/);
+  receipt(2);assert.match(next(),/already has these workers/);assert.equal(tip(),was);
   // Foreign files on the worker branch stop the loop.
   const other=join(d.dir,"other");git(d.dir,"clone","-q","-b","autonomy/workers",origin,other);writeFileSync(join(other,"evil.sh"),"x");
   git(other,"add","-A");git(other,"-c","user.name=x","-c","user.email=x@x.invalid","commit","-qm","x");git(other,"push","-q");

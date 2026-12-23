@@ -4,11 +4,10 @@ import type {Author} from "./autonomous-builder.ts";
 
 const host="http://127.0.0.1:11434";
 export const LOCAL_MODELS={
-  // Designing a contract is harder than writing one function, so this step gets a larger model.
   drafter:{name:"qwen2.5-coder:7b",digest:"dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364"},
-  writer:{name:"qwen2.5-coder:3b",digest:"f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"},
-  // Another model family, so that one shared blind spot is less likely..
-  tester:{name:"gemma3:4b",digest:"68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7"},
+  writer:{name:"qwen2.5-coder:7b",digest:"dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364"},
+  // Another model family, so that one shared blind spot is less likely. Smaller models failed here: see proposal 0004.
+  tester:{name:"gemma3:12b",digest:"b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3"},
 } as const;
 
 export async function localAuthor(pin:{name:string;digest:string},round=1):Promise<Author>{

@@ -1,14 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
+import {cp,mkdtemp,mkdir,readFile,readdir,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildRound,reviewRound,reviewShelf,stageRepoPatch,factoryPlan} from "../scripts/catalogue-role-factory.ts";
-const seed="evidence/catalogue-role-factory";
+const shelf="evidence/catalogue-role-factory",first3=["consistency-checker","resource-planner","risk-planner"];
+/** The checked-in shelf grows when a candidate PR merges, so the story starts from its first three packages. */
+const start=async(root:string)=>{const dir=join(root,"start");for(const id of first3)await cp(join(shelf,id),join(dir,id),{recursive:true});return dir;};
 
 test("verified output changes the next round's build; restored code is never imported",async()=>{
  const root=await mkdtemp(join(tmpdir(),"catalogue-next-phase-")),a=join(root,"a"),b=join(root,"b"),c=join(root,"c"),d=join(root,"d");
- try{
+ try{const seed=await start(root);
  const first=await buildRound(seed,a);assert.equal(first.newRole,"phase-planner");assert.ok(first.knowledge?.selected.some(r=>r.id==="manifest-before-evaluation"));
  assert.deepEqual(first.blockedByDependencies,["provenance-reporter","task-decomposer"]);
  assert.equal(first.planning.worker,"resource-planner");
@@ -36,7 +38,8 @@ test("verified output changes the next round's build; restored code is never imp
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test("checked-in candidate proof matches reviewed recipe and separate fixture",async()=>{assert.deepEqual((await reviewShelf(seed)).map(r=>r.role),["consistency-checker","resource-planner","risk-planner"]);});
+test("checked-in candidate proof matches reviewed recipe and separate fixture",async()=>{
+ const roles=(await reviewShelf(shelf)).map(r=>r.role);assert.deepEqual(roles,(await readdir(shelf)).sort());for(const id of first3)assert.ok(roles.includes(id),id);});
 
 test("actual reviewed policy, not first eligible item, selects the next role; staging produces only missing repo files",async()=>{
  const root=await mkdtemp(join(tmpdir(),"catalogue-stage-test-")),empty=join(root,"seed"),a=join(root,"a"),stage=join(root,"stage");
