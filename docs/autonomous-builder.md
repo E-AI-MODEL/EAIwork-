@@ -54,14 +54,30 @@ Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen 
 
 `conformance/gate/refused.json` bevat 40 foute en vijandige kandidaten met de verwachte reden. Die lijst mag alleen groeien. CI draait ze allemaal in echte containers.
 
-**Proefstand.** De workflow legt het oordeel vast en heeft geen schrijfrechten. Nog niet gebouwd: pull requests openen, mergen, het dagtotaal bijhouden en zelf herstellen.
-
 **Wat de poort niet bewijst:** dat het contract verstandig is, dat de worker nuttig is, of dat de modelnamen in het bouwverslag kloppen. Die laatste moeten later uit de workflow-run zelf komen. Een toegelaten worker hoort ook in gebruik in de container te blijven.
+
+## Kringloop
+
+Vier keer per dag probeert GitHub een ronde te starten; overgeslagen rondes zijn normaal. Een ronde doet dit:
+
+1. **Bewaken.** Zakt `main` na de laatste promotie twee keer voor zijn tests, dan wordt precies die promotie teruggedraaid.
+2. **Plannen.** Alleen ontbrekende of kapotte workers worden gebouwd, kapotte eerst.
+3. **Helen.** Elke bewaarde worker wordt opnieuw gedraaid. Klopt er iets niet, dan gaat hij uit en wordt hij opnieuw gebouwd volgens hetzelfde contract. Na drie mislukte reparaties wacht hij op een mens.
+4. **Keuren en bewaren.** Wat door de poort komt, gaat naar de branch `autonomy/workers`, met een regel in `generated/ledger.jsonl`.
+5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd.
+
+De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. Dat logboek heeft een hashketen, geen aparte handtekening.
+
+**Aan en uit.** Zet onder Settings > Secrets and variables > Actions > Variables de variabele `AUTONOMY_ENABLED` op `true`. Elke andere waarde stopt de kringloop vóór de volgende ronde. Een ronde die al loopt, maakt zijn werk af.
+
+**Na een stop.** Start de workflow `autonomous-builder` met de hand en vul bij `resume` de naam van de worker in, of `promotion` na een teruggedraaide promotie.
+
+**Nog niet aanwezig.** Niets gebruikt deze workers al. Er is geen terugval op een oudere versie: een kapotte worker is uit tot de reparatie slaagt. Bestaande code verbeteren doet deze kringloop niet.
 
 ## Verhouding tot bestaande afspraken
 
 - **Geen `proven`.** Een geslaagde poort is een codetest en geeft nooit het bewijslabel `proven`. Zie de [roadmap](first-product-roadmap-2026-11-11.md).
 - **Geen rechten door een test.** Een toegelaten worker krijgt geen uitvoer-, publicatie- of productierechten. Zie het [productcontract](dashboard-product-contract-v0.1.md).
 - **Herstel stopt na drie mislukte pogingen.** Het defecte onderdeel blijft dan uit tot iemand beslist. Ander werk gaat door.
-- **Niet automatisch naar `main`.** Daarvoor bestaat nog geen vastgelegde toestemming.
+- **Naar `main` binnen grenzen.** [Voorstel 0002](../proposals/0002-autonomous-workers.md) zegt wat zonder mens mag en wat niet.
 - **Naast de catalogusfabriek.** Die bouwt vaste, beoordeelde recepten. Deze bouwer schrijft nieuwe code en heeft daarom een eigen sandbox en poort. Beide laten vrijgave aan het register.

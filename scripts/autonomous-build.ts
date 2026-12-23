@@ -17,16 +17,16 @@ const calibration=()=>parseBuildContract(JSON.stringify({
     {name:"exact hour",input:{minutes:[60]},output:{hours:1,minutes:0}}],refusals:[],
 }),{role:"duration-totaller",taskKind:"duration-total",purpose:"Add all task minutes and report the total as whole hours plus the remaining minutes"});
 
-const [mode,round,out]=process.argv.slice(2);
+const [mode,round,out,role]=process.argv.slice(2);
 if(!["calibration","seed","catalogue"].includes(mode)||!/^[1-9][0-9]{0,8}$/.test(round??"")||!out)
-  throw new Error("usage: autonomous-build.ts calibration|seed|catalogue ROUND OUT");
+  throw new Error("usage: autonomous-build.ts calibration|seed|catalogue ROUND OUT [SEED_ROLE]");
 await mkdir(out,{mode:0o700});
 const save=(name:string,value:string)=>writeFile(join(out,name),value,{flag:"wx"});
 const writer=await localAuthor(LOCAL_MODELS.writer,Number(round)),tester=await localAuthor(LOCAL_MODELS.tester,Number(round));
 const summary:Record<string,unknown>={mode,round:Number(round)};
 let contract:BuildContract|null=null;
 if(mode==="calibration")contract=calibration();
-else if(mode==="seed"){const seeds=seedContracts();contract=seeds[(Number(round)-1)%seeds.length];}
+else if(mode==="seed"){contract=seedContracts().find(c=>c.role===role)??null;if(!contract)throw new Error("unknown seed role");}
 else{
   const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
