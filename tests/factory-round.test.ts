@@ -77,6 +77,18 @@ test("a wrong or missing answer stops the tasks that depend on it",async()=>{
   }
   await assert.rejects(plan({runner:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);
 });
+test("a waiting role keeps its measured progress and gets its turn",async()=>{
+  let backlog:any=[],previous=history;const chosen:string[][]=[];
+  // No build ever succeeds here. The previous builds are gone after the first round, as they would be once artifacts expire.
+  for(let i=1;i<=6;i++){
+    const p=await plan({backlog,previous});chosen.push(p.decisions.selected);
+    const c=await check(p.decisions.selected.map(r=>history.find(h=>h.role===r)!),p.decisions.selected,{deferred:p.decisions.deferred,previous:backlog,stages:p.decisions.stages});
+    assert.equal(c.mission.status,"complete");backlog=c.decisions.backlog;previous=[];
+    assert.ok(backlog.every((b:any)=>b.stages.length===3));
+  }
+  const turns=(r:string)=>chosen.filter(c=>c.includes(r)).length;
+  for(const h of history)assert.ok(turns(h.role)>=2,h.role+" "+JSON.stringify(chosen));
+});
 test("waiting adds up, repairs go first, and settled roles are not built again",async()=>{
   const p=await plan({backlog:[{role:"goal-reviewer",reason:"deferred",waited:2}]});assert.ok(p.decisions.selected.includes("goal-reviewer"));
   const l=await ledger();l.workers["schema-check"].status="off";const w=await workers();
@@ -90,7 +102,7 @@ test("only builds whose record is well formed and whose sources agree reach the 
   const other=build(roles[2]);other.files["worker.js"]="y";
   const c=await check([build(roles[0]),badForm,other],roles);
   assert.equal(c.mission.status,"complete");assert.deepEqual(c.decisions.eligible,[roles[0]]);
-  assert.deepEqual(c.decisions.backlog,[{role:roles[1],waited:0,reason:"record-malformed"},{role:roles[2],waited:0,reason:"sources-disagree"}]);
+  assert.deepEqual(c.decisions.backlog.map(({stages:_,...b})=>b),[{role:roles[1],waited:0,reason:"record-malformed"},{role:roles[2],waited:0,reason:"sources-disagree"}]);
   assert.equal(by(c.mission,"check-records").worker,"schema-check");assert.equal(by(c.mission,"write-backlog").worker,"result-integrator");
   assert.deepEqual(c.mission.gaps.map(g=>g.taskKind),["provenance-report"]);
   // Trials get the same checks and never become eligible.

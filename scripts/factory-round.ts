@@ -52,16 +52,16 @@ await mkdir(out,{recursive:true});
 const texts=await history(),past=readBundles(texts),workers=await loadFactoryWorkers(root,data),backlog=(past.at(-1)?.decisions.backlog??[]) as any;
 if(mode==="plan"){
   const seen=await observed(previous),p=await planRound({workers,ledger:readLedger(await loadLedger(data)),previous:seen,backlog,run,at});
-  const {outputs:_,...mission}=p.mission;
+  const {outputs:_,...mission}=p.mission,{stages:_s,...shown}=p.decisions;
   await writeFile(join(out,"plan.json"),JSON.stringify({run,at,mission,decisions:{...p.decisions,previousRun:env.PREVIOUS_RUN||null,previousBuilds:seen.map(s=>s.role)},backlog}));
   if(env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,"matrix="+JSON.stringify({include:p.jobs})+"\n");
-  say("Factory plan",{status:mission.status,used:used(mission.receipts),...p.decisions,rejected:workers.rejected});
+  say("Factory plan",{status:mission.status,used:used(mission.receipts),...shown,rejected:workers.rejected});
 }else{
   const plan=JSON.parse((await small(join(third,"factory-plan","plan.json")))??"null");
   // A rerun of only this job keeps the plan of the first attempt. The chain refuses to store one round twice.
   if(!plan||!String(plan.run).startsWith((env.GITHUB_RUN_ID??"1")+"-"))throw new Error("no plan from this round");
   const run=plan.run as string;
-  const c=await checkRound({workers,planned:plan.mission.status==="complete"?plan.decisions.selected:[],deferred:plan.decisions.deferred,previous:plan.backlog,builds:await observed(third),run,at});
+  const c=await checkRound({workers,planned:plan.mission.status==="complete"?plan.decisions.selected:[],deferred:plan.decisions.deferred,previous:plan.backlog,stages:plan.decisions.stages,builds:await observed(third),run,at});
   const gaps=[...plan.mission.gaps,...c.mission.gaps];
   const draft={format:"eaiwork-factory-receipts-v1" as const,seq:past.length+1,run,at,prev:past.at(-1)?.hash??"0".repeat(64),
     commit:env.GITHUB_SHA??execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),workerHead:env.WORKER_HEAD??"",
@@ -74,5 +74,5 @@ if(mode==="plan"){
   await writeFile(join(out,"check.json"),JSON.stringify({bundle,eligible,refused:[...plan.mission.refused,...c.mission.refused]}));
   await mkdir(join(out,"chain"));
   for(const [i,t] of [...texts,JSON.stringify(bundle)+"\n"].entries())await writeFile(join(out,"chain",String(i+1).padStart(6,"0")+".json"),t);
-  say("Factory check",{status:c.mission.status,used:used(c.mission.receipts),eligible,backlog:c.decisions.backlog,faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps),bundle:bundle.hash,seq:bundle.seq,prev:bundle.prev});
+  say("Factory check",{status:c.mission.status,used:used(c.mission.receipts),eligible,backlog:c.decisions.backlog.map(({stages:_,...b})=>b),faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps),bundle:bundle.hash,seq:bundle.seq,prev:bundle.prev});
 }

@@ -22,7 +22,9 @@ export type Stage={name:string;done:number;total:number};
 /** What a finished build job left behind, read as data. */
 export type Observed={role:string;mode:string;summary:Record<string,any>;record:Record<string,any>|null;files:Record<string,string>};
 /** `waited` counts the rounds in a row in which a role was not chosen. */
-export type Backlog={role:string;reason:string;waited:number}[];
+export type Backlog={role:string;reason:string;waited:number;
+  /** Last measured stages. They stay with a role while it waits. */
+  stages?:Stage[]}[];
 type Common={workers:FactoryWorkers;run:string;at:string;runner?:RunCandidate};
 const same=(a:unknown,b:unknown)=>canonical(a)===canonical(b);
 const number=(s:unknown)=>/^(?:unnoticed-faults|wrong-answer):(\d+)-of-(\d+)/.exec(String(s));
@@ -43,7 +45,11 @@ export async function planRound(o:Common&{ledger:LedgerState;previous:Observed[]
   // Roles without recipe, seed or worker. Those that need web, files or code access are not the factory's to start.
   const queue=catalogueBuildQueue(o.workers.ready.map(w=>w.id)),open=workerCatalog().filter(w=>!covered.has(w.taskKinds[0])&&!seeds.some(s=>s.role===w.id)&&!catalogLink(w.id)&&queue.find(q=>q.role===w.id)?.state==="held");
   const actions=[...missing.map(s=>({id:"build:"+s.role,effect:"local",approved:false})),...open.map(w=>({id:"propose:"+w.id,effect:w.requiredCapabilities.length?"external":"local",approved:false}))];
-  const seen=missing.map(s=>o.previous.find(p=>p.role===s.role&&p.mode==="seed")).filter(x=>x!==undefined);
+  // The stored backlog knows most. Artifacts of the previous round only help when nothing was stored yet.
+  const seen=missing.flatMap(s=>{
+    const build=o.previous.find(p=>p.role===s.role&&p.mode==="seed"),stages=o.backlog.find(b=>b.role===s.role)?.stages??(build&&stagesOf(build));
+    return stages?[{role:s.role,stages}]:[];
+  });
   const tasks:FactoryTask[]=[{
     id:"scope-work",title:"Separate local work from work that needs a decision",taskKind:"risk-plan",dependsOn:[],inputs:()=>[{actions}],check:"every action is sorted by its declared effect",
     // The package calls unapproved external work blocked. Only a person could approve it, and nobody does so here.
@@ -51,7 +57,7 @@ export async function planRound(o:Common&{ledger:LedgerState;previous:Observed[]
       same([...out.blocked].sort(),actions.filter(a=>a.effect==="external").map(a=>a.id).sort())&&!out.needsDecision.length,
   },
   ...(seen.length?[{
-    id:"measure-progress",title:"Integrate the stages of the previous builds",taskKind:"phase-integrate",dependsOn:[],inputs:()=>seen.map(s=>({phases:stagesOf(s)})),check:"totals and open stages recomputed from the same stages",
+    id:"measure-progress",title:"Integrate the stages of the previous builds",taskKind:"phase-integrate",dependsOn:[],inputs:()=>seen.map(s=>({phases:s.stages})),check:"totals and open stages recomputed from the same stages",
     verify:(inputs:any[],outs:any[])=>inputs.every((x,i)=>same(outs[i],{done:x.phases.reduce((a:number,p:Stage)=>a+p.done,0),total:x.phases.reduce((a:number,p:Stage)=>a+p.total,0),open:x.phases.filter((p:Stage)=>p.done<p.total).map((p:Stage)=>p.name)})),
   } satisfies FactoryTask]:[]),{
     id:"choose-builds",title:"Choose builds within this round's budget",taskKind:"capacity-plan",dependsOn:["scope-work",...(seen.length?["measure-progress"]:[])],
@@ -78,7 +84,7 @@ export async function planRound(o:Common&{ledger:LedgerState;previous:Observed[]
   const jobs:Job[]=[{id:"calibration",mode:"calibration",offset:0,role:"duration-totaller"},
     ...chosen.map(role=>({id:"seed-"+role,mode:"seed" as const,offset:seeds.find(s=>s.role===role)!.offset,role})),
     ...pure.length?[{id:"catalogue-1",mode:"catalogue" as const,offset:0,role:pure[turn]}]:[]];
-  return {mission,jobs,decisions:{selected:chosen,deferred:(mission.outputs.get("choose-builds")?.[0] as any)?.deferred??[],
+  return {mission,jobs,decisions:{selected:chosen,stages:Object.fromEntries(seen.map(s=>[s.role,s.stages])) as Record<string,Stage[]>,deferred:(mission.outputs.get("choose-builds")?.[0] as any)?.deferred??[],
     // What the same rule would choose without any measured progress. Shown so the effect of the workers is visible.
     withoutProgress:[...missing].sort((a,b)=>Number(broken.has(b.role))-Number(broken.has(a.role))||(a.role<b.role?-1:1)).slice(0,slots).map(s=>s.role),
     needsPerson:(scope?.blocked??[]).map((x:string)=>x.replace("propose:","")),proposed:pure[turn]??null}};
@@ -86,7 +92,7 @@ export async function planRound(o:Common&{ledger:LedgerState;previous:Observed[]
 
 const kind=(v:unknown)=>typeof v==="string"?"text":typeof v==="number"?"number":Array.isArray(v)?"list":"missing";
 const EXPECTED={role:"text",contractSha256:"text",casesSha256:"text",sourceSha256:"text",caseAttempts:"list",codeAttempts:"list"} as const;
-export async function checkRound(o:Common&{planned:string[];deferred:string[];previous:Backlog;builds:Observed[]}){
+export async function checkRound(o:Common&{planned:string[];deferred:string[];previous:Backlog;stages?:Record<string,Stage[]>;builds:Observed[]}){
   const seeds=new Map(seedContracts().map(c=>[c.role,contractSha256(c)]));
   const builds=o.planned.map(role=>o.builds.find(b=>b.role===role&&b.mode==="seed")).filter(b=>b!==undefined);
   // Every finished build is checked, trials too. Only a planned seed can become eligible.
@@ -126,9 +132,9 @@ export async function checkRound(o:Common&{planned:string[];deferred:string[];pr
   const text=(done.get("write-backlog")?.[0] as any)?.text as string|undefined;
   // Without an accepted answer there is no permission to go on: nothing is eligible.
   const roles=text!==undefined?text.split(" ").filter(Boolean):[...o.deferred,...((done.get("compare-delivery")?.[0] as any)?.missing??o.planned)];
-  const backlog:Backlog=roles.map((role:string)=>{const b=builds.find(x=>x.role===role);
-    if(o.deferred.includes(role))return {role,reason:"deferred",waited:(o.previous.find(x=>x.role===role)?.waited??0)+1};
-    return {role,waited:0,reason:!b?"no-build":b.summary.outcome!=="candidate-tested"?String(b.summary.reason??"refused").slice(0,80):!ok?"check-blocked":conflicts(done).has(role)?"sources-disagree":"record-malformed"};});
+  const backlog:Backlog=roles.map((role:string)=>{const b=builds.find(x=>x.role===role),stages=b?stagesOf(b):o.stages?.[role],known=stages?{stages}:{};
+    if(o.deferred.includes(role))return {role,...known,reason:"deferred",waited:(o.previous.find(x=>x.role===role)?.waited??0)+1};
+    return {role,...known,waited:0,reason:!b?"no-build":b.summary.outcome!=="candidate-tested"?String(b.summary.reason??"refused").slice(0,80):!ok?"check-blocked":conflicts(done).has(role)?"sources-disagree":"record-malformed"};});
   // A trial with a faulty record cannot be admitted anyway, but it means the build line itself needs attention.
   const faulty=finished.filter(b=>!seed(b)&&(!wellFormed(done).includes(b)||conflicts(done).has(b.role))).map(b=>b.role);
   return {mission,decisions:{eligible:ok&&finished.length?accepted(done):[],backlog,faultyTrials:faulty}};
