@@ -51,7 +51,8 @@ jobs:
           node scripts/candidate-cohort-checkpoint.ts next .cohort/progress.json
       - name: Meld dat geen nieuwe implementatie is gebouwd
         if: steps.next.outputs.cohort == 'complete'
-        run: echo 'No new implementation: legacy variant series complete. The separate catalogue role factory handles reviewed missing roles. No code or review produced in this round.' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo 'No new implementation: legacy variant series complete. The separate catalogue role factory handles reviewed missing roles. No code or review produced in this round.' >> "$GITHUB_STEP_SUMMARY"
       - name: Bewaar een afgeronde reeks zonder opnieuw te bouwen
         if: github.event_name == 'schedule' && steps.next.outputs.cohort == 'complete'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
