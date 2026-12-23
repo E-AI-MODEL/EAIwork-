@@ -50,4 +50,13 @@ Legacy events without an explicit registered `source_ref` do not corroborate, ev
 
 - The local launchers print a link whose URL fragment carries the one-time access token. A fragment is not sent in HTTP requests or `Referer` headers; both pages read it once and remove it from the address bar. The token is never placed in a query string or path. Anyone who can read the terminal or the browser history entry before it is replaced can read the token, the same as for the printed token itself.
 
+## Autonomously built workers
+
+- Models write contracts, code and an independent second version. Their output is untrusted data. It runs only in Docker without network, writable files, host variables or privileges, and with code generation from strings switched off. The host Node process never imports it.
+- The container receives inputs only. Expected answers stay in the host process, so a candidate cannot see or report its own test result.
+- The gate (`packages/operations/src/autonomy-gate.ts`) contains no model and re-establishes everything from the bytes. A passed gate is a code test. It never yields the evidence status `proven`, and it grants no runtime, publication or production rights.
+- A candidate may add only four files in its own folder. Workflows, the gate, its refused set and existing workers are out of reach. `conformance/gate/refused.json` holds 40 rejection cases that CI runs in real containers.
+- The build and gate jobs have read-only repository access. Admission also needs the exact switch value `true`.
+- Not covered: a compromised Docker daemon or runner, a contract that is wrong or misleading, and model names in a stored build record, which are self-reported until they are bound to the workflow run.
+
 Other sensitive areas: token handling, evidence provenance, log integrity, request-size limits, source-handle scope, provider-side session reuse and injection through evidence text.

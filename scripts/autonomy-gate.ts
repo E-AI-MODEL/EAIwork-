@@ -7,7 +7,7 @@ const [dir,out]=process.argv.slice(2);
 if(!dir||!out)throw new Error("usage: autonomy-gate.ts BUILD_DIR VERDICT_FILE");
 const present=(await readdir(dir)).filter(f=>f!=="summary.json").sort();
 let result:unknown;
-if(!present.includes("worker.js"))result={format:"eaiwork-gate-verdict-v1",decision:"refuse",reason:"nothing-to-judge",proven:false,merged:false};
+if(!present.includes("worker.js"))result={format:"eaiwork-gate-verdict-v1",decision:"refuse",reason:"nothing-to-judge",checksPassed:false,merged:false};
 else{
   const files:Record<string,string>={};
   for(const name of present){

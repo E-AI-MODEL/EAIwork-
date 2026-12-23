@@ -31,6 +31,7 @@ else{
   const open=autonomousAssignments(),assignment=open[(Number(round)-1)%open.length];
   Object.assign(summary,{role:assignment.role,openRoles:open.length});
   const drafter=await localAuthor(LOCAL_MODELS.drafter,Number(round));
+  summary.drafter={name:drafter.name,digest:drafter.digest};
   try{const drafted=await draftContractInSteps(assignment,drafter.ask);contract=drafted.contract;summary.contractAttempts=drafted.attempts;}
   catch(e){if(!(e instanceof BuildContractError))throw e;Object.assign(summary,{outcome:"refused",reason:"contract:"+e.issue});}
 }
@@ -45,5 +46,6 @@ if(contract){
   console.log("::group::Contract and code\n::stop-commands::"+quiet+"\n"+JSON.stringify(contract)+"\n"+(source??"no code")+"\n::"+quiet+"::\n::endgroup::");
   Object.assign(summary,{role:record.role,outcome:record.outcome,reason:record.reason,caseAttempts:record.caseAttempts,codeAttempts:record.codeAttempts});
 }
+summary.models=[writer,tester].map(({name,digest})=>({name,digest}));
 await save("summary.json",JSON.stringify(summary,null,2)+"\n");
 console.log(JSON.stringify(summary));

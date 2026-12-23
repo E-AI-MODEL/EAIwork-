@@ -24,8 +24,8 @@ export type Policy={
 export type CheckId="paths"|"contract"|"source"|"cases"|"record"|"answers"|"faults";
 export type GateVerdict={
   format:"eaiwork-gate-verdict-v1";role:string;
-  /** Quality only: every check passed. */
-  proven:boolean;
+  /** Every check passed. This is a code test, never the evidence status `proven`. */
+  checksPassed:boolean;
   decision:"admit"|"refuse"|"unavailable";reason:string;
   checks:{id:CheckId;ok:boolean;detail:string}[];
   faults:{tried:number;noticed:number}|null;
@@ -49,7 +49,7 @@ function recordProblem(content:string,contract:BuildContract,cases:Case[],source
 
 export async function judgeCandidate(candidate:Candidate,policy:Policy,run:RunCandidate=containerRunner(),runFault:RunCandidate=containerRunner(5000)):Promise<GateVerdict>{
   const {role,files,changes}=candidate;
-  const verdict:GateVerdict={format:"eaiwork-gate-verdict-v1",role:/^[a-z0-9-]{1,60}$/.test(role)?role:"invalid",proven:false,decision:"refuse",reason:"",checks:[],faults:null,subject:null,merged:false};
+  const verdict:GateVerdict={format:"eaiwork-gate-verdict-v1",role:/^[a-z0-9-]{1,60}$/.test(role)?role:"invalid",checksPassed:false,decision:"refuse",reason:"",checks:[],faults:null,subject:null,merged:false};
   const pass=(id:CheckId,detail="ok")=>{verdict.checks.push({id,ok:true,detail});};
   const stop=(id:CheckId,detail:string,decision:"refuse"|"unavailable"="refuse")=>{verdict.checks.push({id,ok:false,detail});verdict.decision=decision;verdict.reason=id+":"+detail;return verdict;};
 
@@ -99,7 +99,7 @@ export async function judgeCandidate(candidate:Candidate,policy:Policy,run:RunCa
   if(tried<GATE_LIMITS.minMutants)return stop("faults","too-few:"+tried);
   if(noticed/tried<GATE_LIMITS.minKilled)return stop("faults","unnoticed:"+(tried-noticed)+"-of-"+tried);
   pass("faults",noticed+"-of-"+tried);
-  verdict.proven=true;
+  verdict.checksPassed=true;
 
   // Policy comes last, so a trial run still shows the quality verdict while the switch is off.
   if(policy.enabled!=="true")verdict.reason="policy:switched-off";

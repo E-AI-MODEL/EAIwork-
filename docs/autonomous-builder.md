@@ -36,7 +36,7 @@ De schrijver hoort precies welk voorbeeld uit het contract fout ging. Van de gev
 
 De workflow `autonomous-builder` doet dit dagelijks voor een vaste ijkrol, de zes startcontracten en twee ontbrekende catalogusrollen. De ijkrol heeft een contract dat met de hand is geschreven; zo is te zien of een mislukking aan het contract of aan de code ligt. Het resultaat is alleen een artifact. Een geweigerde bouw is een geldige uitkomst en laat de workflow niet falen.
 
-**Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Twee modelfamilies maken dat minder waarschijnlijk, niet onmogelijk.
+**Grens:** als beide modellen dezelfde fout maken en de voorbeelden die niet raken, blijft die onopgemerkt. Modellen delen fouten (`kim-2025` in de [bibliografie](../evidence/bibliography.yaml)). Of twee families dat hier genoeg verkleinen, is niet gemeten.
 
 ## Poort
 
@@ -57,3 +57,11 @@ Daarna telt het beleid: `AUTONOMY_ENABLED` moet precies `true` zijn en er mogen 
 **Proefstand.** De workflow legt het oordeel vast en heeft geen schrijfrechten. Nog niet gebouwd: pull requests openen, mergen, het dagtotaal bijhouden en zelf herstellen.
 
 **Wat de poort niet bewijst:** dat het contract verstandig is, dat de worker nuttig is, of dat de modelnamen in het bouwverslag kloppen. Die laatste moeten later uit de workflow-run zelf komen. Een toegelaten worker hoort ook in gebruik in de container te blijven.
+
+## Verhouding tot bestaande afspraken
+
+- **Geen `proven`.** Een geslaagde poort is een codetest en geeft nooit het bewijslabel `proven`. Zie de [roadmap](first-product-roadmap-2026-11-11.md).
+- **Geen rechten door een test.** Een toegelaten worker krijgt geen uitvoer-, publicatie- of productierechten. Zie het [productcontract](dashboard-product-contract-v0.1.md).
+- **Herstel stopt na drie mislukte pogingen.** Het defecte onderdeel blijft dan uit tot iemand beslist. Ander werk gaat door.
+- **Niet automatisch naar `main`.** Daarvoor bestaat nog geen vastgelegde toestemming.
+- **Naast de catalogusfabriek.** Die bouwt vaste, beoordeelde recepten. Deze bouwer schrijft nieuwe code en heeft daarom een eigen sandbox en poort. Beide laten vrijgave aan het register.
