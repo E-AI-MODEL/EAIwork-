@@ -27,6 +27,7 @@ test("repo-owned README sync is main-only and does not commit anything other tha
   const y=file(".github/workflows/readme-sync.yml");
   assert.match(y,/github\.repository == 'E-AI-MODEL\/EAIwork-' && github\.ref == 'refs\/heads\/main'/);
   assert.match(y,/git add -- README\.md/);
+  assert.match(y,/evidence\/catalogue-role-factory\/\*\*/);
   assert.match(y,/git diff --cached --name-only/);
   assert.match(y,/gh pr create/);
   assert.doesNotMatch(y,/pull_request_target|--force|pr merge|push origin main/);
@@ -45,7 +46,12 @@ test("top-level README architecture is generated and lists every catalogue task 
   assert.match(map,/micro|Micro/);
   assert.match(map,/approved for scope/);
   assert.match(map,/target organisation/);
-  assert.doesNotMatch(map,/Checkout status/);
+  assert.match(map,/Checkout status/);
+  assert.match(map,/Capaciteitsplanner.*Stored fixture candidate/);
+  assert.match(map,/Faseplanner.*Reviewed recipe · package pending|Faseplanner.*Stored fixture candidate/);
+  assert.match(map,/WebSearch.*Design · recipe needed/);
+  assert.match(map,/Separate main and release approval/);
+  assert.match(map,/Verified shelf for next round/);
   for(const [,diagram] of map.matchAll(/\x60\x60\x60mermaid\n([\s\S]+?)\n\x60\x60\x60/g)){
     const anchors=new Set([...diagram.matchAll(/\b([A-Z_]+)(?:\[|\{)"/g)].map(x=>x[1]));
     for(const [,from,to] of diagram.matchAll(/^  ([A-Z_]+) (?:-->|-\.\->)(?:\|[^|]*\|)? ([A-Z_]+)$/gm))

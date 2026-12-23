@@ -1,8 +1,9 @@
-import {readFileSync,writeFileSync} from "node:fs";
+import {readFileSync,writeFileSync,existsSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {WORKER_BLUEPRINTS} from "../packages/operations/src/catalog.ts";
-import {catalogueRecipeIds} from "../packages/operations/src/catalogue-builder.ts";
+import {catalogueRecipeIds,legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "../packages/operations/src/catalogue-builder.ts";
 import {catalogLink} from "../packages/operations/src/catalog-links.ts";
+import {createHash} from "node:crypto";
 
 export const START="<!-- eaiwork:generated-status:start -->";
 export const END="<!-- eaiwork:generated-status:end -->";
@@ -34,12 +35,40 @@ const features=[
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;
 
+/** Static checkout inventory only. Runtime reuse is recorded in reviewed round.json artifacts. */
+function candidateRows(){
+  const modern=new Set<string>(),legacy=new Set<string>();
+  for(const id of catalogueRecipeIds()){
+    const older=legacyCatalogueRecipeIds().includes(id);
+    const dir=(older?"evidence/legacy-catalogue-shelf/catalogue/":"evidence/catalogue-role-factory/")+id;
+    if(!existsSync(new URL(dir,root)))continue;
+    const source=readFileSync(new URL(dir+"/worker.ts",root),"utf8");
+    const manifest=JSON.parse(readFileSync(new URL(dir+"/manifest.json",root),"utf8"));
+    const certificate=JSON.parse(readFileSync(new URL(dir+"/certificate.json",root),"utf8"));
+    readFileSync(new URL(dir+"/contract.json",root),"utf8");
+    readFileSync(new URL(older?"evidence/legacy-catalogue-shelf/public.pem":dir+"/public.pem",root),"utf8");
+    const hash=createHash("sha256").update(source).digest("hex");
+    if(source!==reviewedCatalogueMaterial(id).source||manifest.role!==id||manifest.sourceSha256!==hash||certificate.body?.subject?.sourceSha256!==hash)
+      throw new Error("stored candidate proof mismatch: "+id);
+    (older?legacy:modern).add(id);
+  }
+  return {modern,legacy};
+}
+function roleStorage(id:string,inventory:ReturnType<typeof candidateRows>){
+  if(inventory.modern.has(id))return "[Stored fixture candidate](evidence/catalogue-role-factory/"+id+"/)";
+  if(inventory.legacy.has(id))return "[Earlier stored candidate](evidence/legacy-catalogue-shelf/catalogue/"+id+"/)";
+  if(catalogueRecipeIds().includes(id))return "Reviewed recipe · package pending";
+  const link=catalogLink(id);
+  return link?"[Linked component]("+link.module+")":"Design · recipe needed";
+}
+
 export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,root),"utf8")){
   const keep=features.map(f=>{
     if(!read(f.file).trim()||!read(f.test).trim())throw new Error("empty README reference: "+f.name);
     return "| "+f.name+" | "+f.scope+" | [Code]("+f.file+") · [Tests]("+f.test+") |";
   });
   const recipeCount=catalogueRecipeIds().length;
+  const inventory=candidateRows();
   const links=WORKER_BLUEPRINTS.flatMap(role=>{
     const ref=catalogLink(role.id);
     if(!ref)return [];
@@ -52,12 +81,21 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
     "",
     "This overview describes what is in this checkout. It is not a live deployment or worker count.",
     "",
+    "### How EAIwork develops its own worker catalogue",
+    "",
+    "Every hour, GitHub Actions starts the catalogue factory on main (minute 23 UTC; scheduling may be delayed). The factory restores the last independently reviewed shelf, verifies the exact candidate code and contracts, and runs existing reviewed workers on the next local build plan. Dependencies control eligibility; the resource planner selects within the budget. A separate job verifies the new candidate and its fixtures, retaining the original certificates. A successful scheduled round automatically stages missing packages and the regenerated README into a durable candidate branch and draft PR, if repository policy permits. The next round reuses verified prior packages for internal planning without waiting for production admission. No model-generated proposal or uploaded code is executed; every executable recipe and test is pinned in the checkout. Main and production release remain a separate decision.",
+    "",
+    "Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml) · [automatic candidate staging](.github/workflows/catalogue-candidate-pr.yml) · [README maintenance](.github/workflows/readme-sync.yml). Each round records input/output, worker-source and receipt hashes, selection, blocked dependencies, build result and independent review. An empty round explicitly reports no new implementation; an unavailable prior shelf or failed check stops the chain.",
+    "",
+    "",
     "| Part | What it does | Evidence |",
     "| --- | --- | --- |",
     ...keep,
     "",
     "**Worker catalogue:** "+links.length+" of "+WORKER_BLUEPRINTS.length+
-      " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. Neither number counts active workers.",
+      " roles have explicit code links. Separately, "+recipeCount+" roles have reviewed candidate recipes. The checkout stores "+inventory.modern.size+" current factory role packages and "+inventory.legacy.size+" earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.",
+    "",
+    "The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.",
     "",
     "**Not connected end to end:** general-purpose worker creation and release, and automatic merge, deployment and rollback.",
     "A full live scan across private and public repositories is not established by this overview.",
@@ -67,11 +105,28 @@ export function renderBuildStatus(read=(path:string)=>readFileSync(new URL(path,
 }
 
 export function renderArchitecture(){
+  const inventory=candidateRows();
   const rows=WORKER_BLUEPRINTS.map(role=>
-    "| "+role.group+" | "+role.name+" | "+role.taskKinds.map(t=>"\x60"+t+"\x60").join(", ")+" |");
+    "| "+role.group+" | "+role.name+" | "+role.taskKinds.map(t=>"\x60"+t+"\x60").join(", ")+" | "+roleStorage(role.id,inventory)+" |");
   return [
     ...[
   "## Architecture and worker map",
+  "",
+  "The first diagram is the implemented catalogue factory path; the organisation below is the target architecture. A successful scheduled run is still required to establish actual operation.",
+  "",
+  "\x60\x60\x60mermaid",
+  "flowchart LR",
+  "  TICK[\"Hour :23 UTC\"] --> SHELF[\"Verify earlier shelf\"]",
+  "  SHELF --> PLAN_LOOP[\"Existing roles: plan and select\"]",
+  "  PLAN_LOOP --> BUILD_LOOP[\"Build one reviewed missing role\"]",
+  "  BUILD_LOOP --> REVIEW_LOOP[\"Separate exact-code review\"]",
+  "  REVIEW_LOOP --> ARCHIVE[\"Candidate branch and draft PR\"]",
+  "  REVIEW_LOOP --> NEXT_LOOP[\"Verified shelf for next round\"]",
+  "  NEXT_LOOP --> SHELF",
+  "  ARCHIVE --> GATE[\"Separate main and release approval\"]",
+  "\x60\x60\x60",
+  "",
+  "**Stored current factory roles:** "+[...inventory.modern].sort().map(id=>"["+id+"](evidence/catalogue-role-factory/"+id+"/)").join(", ")+".",
   "",
   "This is EAIwork’s target organisation. It shows who hands what to whom, where decisions sit and how missing or drifting workers return to the build loop.",
   "",
@@ -189,10 +244,12 @@ export function renderArchitecture(){
   "</details>",
   "",
   "<details>",
-  "<summary>All catalogue roles, grouped by phase</summary>",
+  "<summary>All catalogue roles, grouped by phase, with checkout status</summary>",
   "",
-  "| Phase | Catalogue role | Task type |",
-  "| --- | --- | --- |"
+  "Stored does not mean active. A reviewed recipe without a stored package is not counted as code. Earlier trial supervisors: [mission planner](evidence/legacy-catalogue-shelf/control/candidate-mission-planner/), [phase dispatcher](evidence/legacy-catalogue-shelf/control/candidate-phase-dispatcher/), [delivery guard](evidence/legacy-catalogue-shelf/control/candidate-delivery-guard/).",
+  "",
+  "| Phase | Catalogue role | Task type | Checkout status |",
+  "| --- | --- | --- | --- |"
 ],
     ...rows,
     ...[

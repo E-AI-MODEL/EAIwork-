@@ -87,6 +87,27 @@ const recipes:Record<string,Recipe>={
       {input:{actions:[]},output:{localCandidates:[],needsDecision:[],blocked:[]}}],
     bad:{actions:[{id:"x",effect:"unknown",approved:true}]},
   },
+  "task-decomposer":{
+    input:obj({roles:arr(obj({id,dependsOn:arr(id,20)}),20)}),
+    output:obj({tasks:arr(obj({id,dependsOn:arr(id,20)}),60)}),
+    body:
+    '  const a=row(input,["roles"]).roles;if(!Array.isArray(a)||a.length>20)bad();const seen=new Set<string>();const roles=[];\n'+
+    '  for(const entry of a){const r=row(entry,["id","dependsOn"]),k=identifier(r.id);if(k.length>65||k.includes(":")||seen.has(k)||!Array.isArray(r.dependsOn)||r.dependsOn.length>20)bad();seen.add(k);const d=r.dependsOn.map(identifier);if(new Set(d).size!==d.length)bad();roles.push({id:k,dependsOn:d});}\n'+
+    '  const tasks=[];for(const r of roles){if(r.dependsOn.some(d=>!seen.has(d)))bad();tasks.push({id:r.id+":build",dependsOn:r.dependsOn.map(d=>d+":review")},{id:r.id+":review",dependsOn:[r.id+":build"]});}return {tasks};',
+    fixtures:[{input:{roles:[{id:"b",dependsOn:["a"]},{id:"a",dependsOn:[]}]},output:{tasks:[{id:"b:build",dependsOn:["a:review"]},{id:"b:review",dependsOn:["b:build"]},{id:"a:build",dependsOn:[]},{id:"a:review",dependsOn:["a:build"]}]}},
+      {input:{roles:[]},output:{tasks:[]}},{input:{roles:[{id:"one",dependsOn:[]}]},output:{tasks:[{id:"one:build",dependsOn:[]},{id:"one:review",dependsOn:["one:build"]}]}}],
+    bad:{roles:[{id:"a",dependsOn:["missing"]}]},
+  },
+  "provenance-reporter":{
+    input:obj({required:arr(id,20),receipts:arr(obj({role:id,sourceSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},inputSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},outputSha256:{type:"string",pattern:"^[0-9a-f]{64}$"}}),20)}),
+    output:obj({complete:{type:"boolean"},missing:arr(id,20),recorded:arr(id,20)}),
+    body:
+    '  const r=row(input,["required","receipts"]);if(!Array.isArray(r.required)||!Array.isArray(r.receipts)||r.required.length>20||r.receipts.length>20)bad();const required=r.required.map(identifier);if(new Set(required).size!==required.length)bad();const seen=new Set<string>();\n'+
+    '  for(const entry of r.receipts){const x=row(entry,["role","sourceSha256","inputSha256","outputSha256"]),k=identifier(x.role);if(seen.has(k)||!required.includes(k)||[x.sourceSha256,x.inputSha256,x.outputSha256].some(v=>typeof v!=="string"||! /^[0-9a-f]{64}$/.test(v)))bad();seen.add(k);}const missing=required.filter(k=>!seen.has(k));return {complete:missing.length===0,missing,recorded:required.filter(k=>seen.has(k))};',
+    fixtures:[{input:{required:["a"],receipts:[{role:"a",sourceSha256:"a".repeat(64),inputSha256:"b".repeat(64),outputSha256:"c".repeat(64)}]},output:{complete:true,missing:[],recorded:["a"]}},
+      {input:{required:["a"],receipts:[]},output:{complete:false,missing:["a"],recorded:[]}},{input:{required:[],receipts:[]},output:{complete:true,missing:[],recorded:[]}}],
+    bad:{required:["a"],receipts:[{role:"a",sourceSha256:"bad",inputSha256:"b".repeat(64),outputSha256:"c".repeat(64)}]},
+  },
   "phase-planner":{
     input:obj({tasks:arr(obj({id,dependsOn:arr(id,100)}),100)}),
     output:obj({phases:arr(arr(id,100),100),blocked:arr(id,100)}),
