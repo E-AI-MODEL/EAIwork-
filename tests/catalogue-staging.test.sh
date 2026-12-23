@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Integration fixture: real git and exact stage/review code, simulated GitHub API and PR endpoint.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export GITHUB_STEP_SUMMARY="$tmp/summary" RUN_ID=123
+export MOCK="$tmp" PATH="$tmp/bin:$PATH"
+mkdir "$tmp/bin"
+cat > "$tmp/bin/gh" <<'MOCKGH'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  'api repos/E-AI-MODEL/EAIwork-/actions/workflows/catalogue-role-factory.yml') echo 42;;
+  'api repos/E-AI-MODEL/EAIwork-/actions/runs/123')
+    jq -n --arg sha "$(cat "$MOCK/sha")" --arg event "${MOCK_EVENT:-schedule}" '{head_sha:$sha,head_branch:"main",event:$event,head_repository:{full_name:"E-AI-MODEL/EAIwork-"},workflow_id:42,status:"completed",conclusion:"success"}';;
+  'api repos/E-AI-MODEL/EAIwork-/git/ref/heads/main') cat "$MOCK/sha";;
+  'run download') dest="${@: -1}"; cp -a "$MOCK/shelf" "$dest";;
+  'auth setup-git') :;;
+  'pr list') cat "$MOCK/prs";;
+  'pr create')
+    [[ " $* " == *' --draft '* && " $* " == *' --head candidate-factory/tree-'* ]]
+    [[ "${MOCK_DENY:-0}" == 0 ]] || exit 1
+    echo '[{"url":"https://example.invalid/pr/1","state":"OPEN"}]' > "$MOCK/prs"
+    echo "https://example.invalid/pr/1"
+    echo created >> "$MOCK/pr-created";;
+  *) echo "Unexpected gh call: $*" >&2; exit 1;;
+esac
+MOCKGH
+chmod +x "$tmp/bin/gh"
+git init -q --bare "$tmp/origin"
+mkdir "$tmp/repo"
+cd "$tmp/repo"
+cp -a "$root/packages" "$root/scripts" "$root/evidence" .
+cp "$root/package.json" .
+git init -q -b main
+git config user.name fixture
+git config user.email fixture@example.invalid
+git add evidence/catalogue-role-factory
+git commit -qm baseline
+git remote add origin "$tmp/origin"
+git push -q origin main
+git rev-parse HEAD > "$MOCK/sha"
+echo '[]' > "$MOCK/prs"
+node scripts/catalogue-role-factory.ts build evidence/catalogue-role-factory "$MOCK/shelf" >/dev/null
+node scripts/catalogue-role-factory.ts review evidence/catalogue-role-factory "$MOCK/shelf" >/dev/null
+run() { bash scripts/stage-catalogue-candidate-pr.sh; }
+reset() { git reset --hard -q "$(cat "$MOCK/sha")"; }
+# Reject wrong trigger; no branch.
+if MOCK_EVENT=pull_request run; then echo 'wrong trigger accepted'; exit 1; fi
+[[ -z "$(git ls-remote origin 'refs/heads/candidate-factory/*')" ]]
+# Fail visibly if PR permission denied; branch exists to allow retry.
+if MOCK_DENY=1 run; then echo 'PR denial unexpectedly accepted'; exit 1; fi
+[[ "$(git ls-remote origin 'refs/heads/candidate-factory/*' | wc -l)" == 1 ]]
+reset
+run
+reset
+run
+[[ "$(wc -l < "$MOCK/pr-created")" == 1 ]]
+[[ "$(git ls-remote origin 'refs/heads/candidate-factory/*' | wc -l)" == 1 ]]
+[[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$(cat "$MOCK/sha")" ]]
+# A stale run does not stage.
+git -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -qm stale-fixture
+run
+grep -q 'Staging deferred' "$GITHUB_STEP_SUMMARY"
+reset
+# No work: exact baseline shelf.
+rm -rf "$MOCK/shelf"
+cp -a evidence/catalogue-role-factory "$MOCK/shelf"
+run
+grep -q 'No untracked verified candidate' "$GITHUB_STEP_SUMMARY"
+# Untrusted modified source is rejected by real trusted stage review.
+echo 'void 0;' >> "$MOCK/shelf/resource-planner/worker.ts"
+if run; then echo 'modified worker accepted'; exit 1; fi
+echo 'catalogue staging integration: trigger rejection, denied PR recovery, idempotency, main unchanged, stale, no work and tamper rejection passed'
