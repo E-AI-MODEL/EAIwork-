@@ -35,6 +35,8 @@ const features=[
     scope:"Turns a role proposal into closed input and output shapes, examples and refusals. Incomplete, contradictory or duplicate contracts are refused. A contract grants no status or permission."},
   {name:"Autonomous worker builder",file:"packages/operations/src/autonomous-builder.ts",test:"tests/autonomous-builder.test.ts",
     scope:"One local model writes code for a contract, another writes test cases without seeing the code. The code runs as a black box that never receives the expected answers. Output is a tested candidate, not an admitted worker."},
+  {name:"Autonomy gate (trial)",file:"packages/operations/src/autonomy-gate.ts",test:"tests/autonomy-gate.test.ts",
+    scope:"Judges an autonomously built candidate without a model: paths, contract, source, cases, hashes, repeated answers and deliberate faults. A fixed set of bad candidates must stay refused. It records a verdict and does not merge."},
   {name:"README maintenance",file:".github/workflows/readme-sync.yml",test:"tests/readme-status.test.ts",
     scope:"Rebuilds this section and proposes a README-only change if it is out of date."},
 ] as const;

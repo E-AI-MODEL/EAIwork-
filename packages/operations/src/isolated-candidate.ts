@@ -79,8 +79,8 @@ export function readObservations(output:string,count:number):RunResult{
   return {status:"ran",observations};
 }
 
-/** Real isolation: no network, no writable files, no host variables, no privileges, bounded time. */
-export const runInContainer:RunCandidate=async(source,inputs)=>{
+/** Real isolation: no network, no writable files, no host variables, no privileges, no code from text, bounded time. */
+export const containerRunner=(timeoutMs=20000):RunCandidate=>async(source,inputs)=>{
   if(process.platform==="win32")return {status:"unavailable",reason:"windows-not-tested"};
   let env:ReturnType<typeof localDockerEnvironment>;
   try{env=localDockerEnvironment();}catch{return {status:"unavailable",reason:"no-local-docker-socket"};}
@@ -95,11 +95,11 @@ export const runInContainer:RunCandidate=async(source,inputs)=>{
     return await new Promise<RunResult>(done=>{
       const child=spawn("docker",["run","--rm","-i","--pull=never","--name",name,"--network=none","--read-only","--cap-drop=ALL",
         "--security-opt=no-new-privileges","--user=65534:65534","--pids-limit=64","--memory=256m","--memory-swap=256m","--cpus=1",
-        "--mount","type=bind,src="+stage+",dst=/work,readonly","--workdir","/work",imageId,"node","runner.js"],
+        "--mount","type=bind,src="+stage+",dst=/work,readonly","--workdir","/work",imageId,"node","--disallow-code-generation-from-strings","runner.js"],
         {stdio:["pipe","pipe","ignore"],shell:false,env});
       const chunks:Buffer[]=[];let size=0,settled=false;
       const finish=(result:RunResult)=>{if(settled)return;settled=true;clearTimeout(timer);child.kill("SIGKILL");done(result);};
-      const timer=setTimeout(()=>finish({status:"failed",reason:"timeout"}),20000);
+      const timer=setTimeout(()=>finish({status:"failed",reason:"timeout"}),timeoutMs);
       child.on("error",()=>finish({status:"unavailable",reason:"docker-start"}));
       child.stdin.on("error",()=>{/* The candidate may exit without reading; its missing answers decide. */});
       child.stdout.on("data",(chunk:Buffer)=>{size+=chunk.length;if(size>MAX_OUTPUT)finish({status:"failed",reason:"too-much-output"});else chunks.push(chunk);});
@@ -116,6 +116,7 @@ export const runInContainer:RunCandidate=async(source,inputs)=>{
     rmSync(stage,{recursive:true,force:true});
   }
 };
+export const runInContainer:RunCandidate=containerRunner();
 
 export type Case={input:unknown;output:unknown}|{input:unknown;refused:true};
 export type Verdict={
