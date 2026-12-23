@@ -1,6 +1,6 @@
 /** Build one missing reviewed catalogue role per round; never execute uploaded source. */
 import {deepStrictEqual,throws} from "node:assert/strict";
-import {createPublicKey,generateKeyPairSync} from "node:crypto";
+import {createHash,createPublicKey,generateKeyPairSync} from "node:crypto";
 import {cp,lstat,mkdir,mkdtemp,readFile,readdir,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -25,8 +25,10 @@ export async function reviewRole(dir:string,id:string){
   deepStrictEqual(source,m.source,"source drift");
   deepStrictEqual(JSON.parse(await read(dir,"contract.json")),m.contract);
   const manifest=JSON.parse(await read(dir,"manifest.json"));
-  deepStrictEqual(manifest,{role:id,version:m.contract.version,sourceSha256:manifest.sourceSha256,suite:m.suite,tests:{passed:m.total,total:m.total},status:"candidate-tested",requestedPermissions:[]});
+  const sourceSha256=createHash("sha256").update(source).digest("hex");
+  deepStrictEqual(manifest,{role:id,version:m.contract.version,sourceSha256,suite:m.suite,tests:{passed:m.total,total:m.total},status:"candidate-tested",requestedPermissions:[]});
   const proof=await verifyWorkerBundle(dir,issuerId,createPublicKey(await read(dir,"public.pem")));
+  deepStrictEqual(proof.sourceSha256,sourceSha256);
   const fixture=cases[id];if(!fixture)throw new Error("missing separate reviewer fixture");
   const temp=await mkdtemp(join(tmpdir(),"catalogue-role-review-"));
   try{const local=join(temp,"worker.ts");await writeFile(local,m.source,{flag:"wx"});const {run}=await import(pathToFileURL(local).href);deepStrictEqual(run(structuredClone(fixture.input)),fixture.output);throws(()=>run(fixture.bad),/invalid catalogue input/);}finally{await rm(temp,{recursive:true,force:true});}
