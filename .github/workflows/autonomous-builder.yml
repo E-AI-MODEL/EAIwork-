@@ -1,6 +1,6 @@
 name: autonomous-builder
-# Models write contracts, code and an independent second version. Only the last job can write, only on
-# main's own schedule or a manual start, and only when a person has set AUTONOMY_ENABLED to true.
+# Models write contracts, code and an independent second version. Only the round job can write, only on
+# main's own schedule, a manual start or a start by the round before it, and only when a person has set AUTONOMY_ENABLED to true.
 # It stores workers on autonomy/workers and promotes a tested set to main. See proposal 0002.
 on:
   pull_request:
@@ -74,7 +74,10 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       previous: ${{ steps.previous.outputs.run }}
       worker_head: ${{ steps.plan.outputs.worker_head }}
+      started: ${{ steps.clock.outputs.started }}
     steps:
+      - id: clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -294,3 +297,25 @@ jobs:
           set -euo pipefail
           bash scripts/autonomy-publish.sh store "$RUNNER_TEMP/workers"
           bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers"
+  next:
+    needs: [plan, round]
+    # GitHub skips many scheduled runs, so a round on main also starts the next one. A failed round may too.
+    if: >-
+      !cancelled() && vars.AUTONOMY_ENABLED == 'true' && needs.plan.outputs.started != '' &&
+      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    # May start workflows, cannot write code. It runs no generated code and reads no artifact.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Start the next round an hour after this one began
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+          ROUND_STARTED: ${{ needs.plan.outputs.started }}
+        run: bash scripts/autonomy-next.sh
