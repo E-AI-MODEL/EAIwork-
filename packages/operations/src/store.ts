@@ -8,7 +8,8 @@ import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readF
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { stageOps, emptyOps, type OpsEnvelope, type OpsState } from "./registry.ts";
+import { stageOps, emptyOps, type OpsActor, type OpsEnvelope, type OpsState } from "./registry.ts";
+import { isStart, refusedId, RefusalLog, type RefusalStatus, type RefusedAttempt, type RefusedStart } from "./refusals.ts";
 
 interface Line { seq: number; prev: string; hash: string; payload: OpsEnvelope }
 const ZERO = "0".repeat(64);
@@ -50,6 +51,7 @@ export class OpsStore {
   private eventIds = new Set<string>();
   private state: OpsState = emptyOps();
   private fingerprints: string[] = [];
+  private refusals: RefusalLog;
   constructor(dir: string) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir,0o700);
@@ -70,6 +72,7 @@ export class OpsStore {
       this.fingerprints=this.fileFingerprints();
     } catch(e) { this.close(); throw e; }
     this.recoveredTail=recovered;
+    this.refusals=new RefusalLog(join(dir,"refused-starts.jsonl"));
   }
   private acquireWriter():void {
     const create=()=>{
@@ -141,9 +144,22 @@ export class OpsStore {
       return {ok:false,lines,state,reason:"head does not match journal; manual review required"};
     }catch(e){return {ok:false,lines:[],state,reason:String(e)};}
   }
-  verify(): {ok:boolean;reason?:string;entries?:number} {
+  /** Starts that were refused, by the journal rules or by a check before them. */
+  refusedStarts(missionId?:string):RefusedStart[]{return this.refusals.list(missionId)}
+  /** A runner that refuses a start before it reaches the journal calls this. The caller still throws. */
+  recordRefusedStart(attempt:{attempted:RefusedAttempt;missionId:unknown;taskId?:unknown;reason:string;actor:OpsActor}):boolean{
+    const last=this.lines.at(-1);
+    return this.refusals.record({
+      id:"refusal-"+randomUUID(),at:new Date().toISOString(),
+      actor:{kind:attempt.actor.kind,id:attempt.actor.id},
+      event:{type:"start.refused",attempted:attempt.attempted,missionId:refusedId(attempt.missionId),
+        taskId:refusedId(attempt.taskId),reason:attempt.reason.slice(0,300)},
+      after:{seq:last?.seq??0,hash:last?.hash??ZERO},
+    });
+  }
+  verify(): {ok:boolean;reason?:string;entries?:number;refusedStarts:RefusalStatus} {
     const v=this.verifyInternal();
-    return {ok:v.ok,...(!v.ok?{reason:v.reason}:{}),
+    return {ok:v.ok,refusedStarts:this.refusals.status(),...(!v.ok?{reason:v.reason}:{}),
       ...(v.ok?{entries:v.lines.length,recoveredTail:this.recoveredTail}:{} )};
   }
   snapshot(): OpsState {
@@ -154,7 +170,17 @@ export class OpsStore {
   append(envelope: OpsEnvelope): {seq:number;hash:string} {
     if(this.poisoned)throw new Error("operations journal write failed; reopen and verify before continuing");
     if (this.fileFingerprints().join("|")!==this.fingerprints.join("|")) throw new Error("worker operations journal changed outside writer");
-    const next=stageOps(this.state,envelope,this.eventIds);
+    let next:OpsState;
+    try{next=stageOps(this.state,envelope,this.eventIds)}
+    catch(e){
+      const event=envelope?.event;
+      // An envelope without a valid actor was never a start that someone asked for.
+      if(isStart(event?.type)&&typeof envelope.actor?.id==="string"&&["person","system","check"].includes(envelope.actor.kind))
+        this.recordRefusedStart({attempted:event.type,missionId:event.missionId,
+          taskId:"taskId" in event?event.taskId:null,reason:(e as Error).message,
+          actor:{kind:envelope.actor.kind,id:envelope.actor.id.slice(0,128)}});
+      throw e;
+    }
     const prev=this.lines.at(-1)?.hash??ZERO;
     const line={seq:this.lines.length+1,prev,hash:hash(prev,envelope),payload:envelope};
     try{
