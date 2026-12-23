@@ -1,6 +1,6 @@
 # Start hier: EAIwork op je eigen computer
 
-EAIwork draait nu op je **eigen computer**, niet op eaimodel.nl. De publieke website toont een demonstratie. Deze gids gaat over de echte lokale werkruimte.
+Deze gids gaat over EAIwork op je **eigen computer**. Daarnaast bestaat er een [besloten werkruimte in de browser](cloud-private-workspace.md), als beperkte proef achter een Cloudflare-login. De publieke website toont alleen een demonstratie.
 
 ## Wat heb je nodig?
 
@@ -63,7 +63,7 @@ Laat Terminal open tijdens het werken. Met `Ctrl+C` stop je de server. Start lat
 
 - `demo:dashboard` maakt bij een volgende start weer nieuwe voorbeeldgegevens.
 - `local:ollama` hergebruikt de lokale profielmap.
-- `127.0.0.1` betekent: **alleen op dit apparaat**. Je telefoon kan een server op je Mac niet via zijn eigen localhost-adres bereiken. Een online, beveiligde EAIwork-server is nog niet ingericht.
+- `127.0.0.1` betekent: **alleen op dit apparaat**. Je telefoon kan een server op je Mac niet via zijn eigen localhost-adres bereiken. Gebruik daarvoor de [besloten werkruimte](cloud-private-workspace.md). Die is los van je lokale server en deelt er geen gegevens mee. Gebruik daar alleen onschuldige testgegevens.
 
 ## Veelvoorkomende problemen
 

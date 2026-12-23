@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {inlineScripts} from "./inline-scripts.ts";
 import {Script} from "node:vm";
 
 const dashboard=readFileSync(new URL("../prototypes/dashboard/index.html",import.meta.url),"utf8");
@@ -30,7 +31,7 @@ test("separate evidence root offers a same-origin link to work dashboard",()=>{
 
 test("dashboard and evidence root preserve parseable client scripts",()=>{
   for(const [name,html] of [["dashboard",dashboard],["evidence",evidence]]){
-    const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+    const scripts=inlineScripts(html);
     assert.ok(scripts.length, name+" script missing");
     for(const script of scripts)new Script(script,{filename:name});
   }

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {inlineScripts} from "./inline-scripts.ts";
 import {runInNewContext,Script} from "node:vm";
 
 const html=readFileSync(new URL("../prototypes/dashboard/index.html",import.meta.url),"utf8");
@@ -54,7 +55,7 @@ test("local overview defaults to simple actions without removing the detailed wo
   assert.match(output,/Zelfstandig werken/);
   assert.match(output,/Ollama verbonden/);
   assert.ok(output.indexOf("Waar wil je aan werken?")<output.indexOf("<details"));
-  const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
+  const scripts=inlineScripts(html);
   for(const script of scripts)new Script(script);
 });
 
