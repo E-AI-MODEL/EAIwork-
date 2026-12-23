@@ -54,6 +54,8 @@ De beheerinrichting is uitgevoerd via Cloudflare. Nog te toetsen voordat echt we
 2. Een niet-ingelogde aanvraag krijgt het Access-inlogscherm. De eigenaar heeft via de browser de vaste tekstworker gebruikt.
 3. Controle met een afwijkende identiteit, foutief Access-audience, opslaglocatie, bewaring en kosten moet nog onafhankelijk plaatsvinden.
 4. Een later routevoorstel voor `eaimodel.nl/work` vereist afzonderlijke controle; de bestaande Theory7-pagina mag niet worden overschreven.
+5. Back-up en herstel zijn nog niet getest. Zet een kopie van het eventlog terug in een lege omgeving en controleer daarna de hashketen.
+6. Sleutelwissel is nog niet geoefend. Vervang de Access-audience of een ander geheim, controleer dat de oude waarde wordt geweigerd en dat de toegestane eigenaar weer binnenkomt.
 
 De repo bevat de Cloudflare-configuratie `cloudflare.config.ts` volgens de actuele **cf**-CLI-indeling, met een SQLite-backed Durable Object. Cloudflare Builds volgt de gekoppelde `main`-branch. Pull requests worden niet automatisch naar de publieke werkruimte uitgerold. Na samenvoegen en een geslaagde deploy moet de bestaande toegangscontrole opnieuw gecontroleerd worden. Een ingelogde browserproef blijft nodig. Gebruik geen losse Worker die de Accesscontrole omzeilt.
 
