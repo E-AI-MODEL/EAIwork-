@@ -1,0 +1,12 @@
+{
+  "role": "risk-planner",
+  "version": "0.1.0",
+  "sourceSha256": "014eb058644fda6efc2a2f34ff00f1aba935aa97e9f258e145c17e444fbcd290",
+  "suite": "catalogue-risk-planner-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

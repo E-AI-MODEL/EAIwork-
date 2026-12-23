@@ -14,10 +14,14 @@ jobs:
         with: { node-version: 22 }
       - name: Controleer script voor PR-wachtrij (zonder API-toegang)
         run: python3 -m unittest discover -s tests -p 'test_pr_backlog_audit.py' -v
+      - name: Catalogue staging rehearsal (local Git; no GitHub writes)
+        run: bash tests/catalogue-staging.test.sh
       - name: Unit, server and gateway tests
         run: node --test "tests/*.test.ts"
       - name: Operations growth diagnostic (non-gating timings)
         run: node benchmarks/operations-growth.ts --counts=100,250,500
+      - name: README reflects repository evidence
+        run: npm run readme:check
       - name: Conformance vectors (asymmetry guard, determinism)
         run: npm run conformance
       - name: Packs must lint clean
@@ -55,3 +59,111 @@ jobs:
           grep -q '^# fail 0$' docker-smoke.tap
       # The actual coding model is required in the separate first-product-proof workflow.
       # This job checks Docker isolation only and must not claim a model-built product.
+
+  github-worker-rehearsal:
+    # Hosted PR proof only. No deployment, production secrets or provider calls.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Controleer GitHub-intake, bouwen, herstart en vrijgave
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/catalogue-builder.test.ts tests/ci-source-worker.test.ts tests/repo-review-checkpoint.test.ts tests/live-worker-coverage.test.ts | tee rehearsal.tap
+          grep -q '^# skipped 0$' rehearsal.tap
+          {
+            echo '## EAIwork zonder Cloudflare: PR-proef'
+            echo 'GitHub Actions heeft de CI-intake met vaste testdata, de broncodebouw, het tijdelijke certificaat, de herstart en de vrijgavecontrole getest.'
+            echo 'Dit is geen live-vrijgave, geen accountbrede intake en geen bewijs voor een modelworker.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Haal actuele openbare CI-opdrachten op
+        id: first_public
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          openssl genpkey -algorithm ED25519 -out "$keys/sign.pem"
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/verify.pem"
+          export EAI_WORKER_ISSUER=github-public-rehearsal
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
+          export EAI_REQUIRE_WORKER_CERTIFICATE=1
+          rc=0
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json" || rc=$?
+          if [[ "$rc" -eq 1 ]]; then
+            echo 'Openbare ronde was onvolledig; probeer eenmalig opnieuw met een leeg proefjournaal.'
+            node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/first-public.json","utf8"));console.log(JSON.stringify({statuses:r.checked.map(x=>x.status),awaitingJobEvidence:r.awaitingJobEvidence.length}));'
+            mv "$RUNNER_TEMP/first-journal" "$RUNNER_TEMP/incomplete-first-journal"
+            node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/first-journal" > "$RUNNER_TEMP/first-public.json"
+          elif [[ "$rc" -ne 0 ]]; then
+            exit "$rc"
+          fi
+          node --input-type=module -e '
+            import {appendFileSync,readFileSync} from "node:fs";
+            import assert from "node:assert/strict";
+            const r=JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/first-public.json","utf8"));
+            assert.equal(r.checked.length,2);
+            assert.equal(r.awaitingJobEvidence.length,0);
+            assert.equal(r.reviewed.length,r.candidates.newOutputs.length);
+            const key=f=>JSON.stringify([f.repository,f.workflow,f.runId,f.commit]);
+            assert.deepEqual(r.candidates.newOutputs.map(key).sort(),r.reviewed.map(x=>key(x.finding)).sort());
+            if(r.reviewed.length)assert.equal(r.candidates.candidate.certification.state,"signed");
+            appendFileSync(process.env.GITHUB_OUTPUT,"count="+r.reviewed.length+"\n");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,r.reviewed.length
+              ?"\n### Openbare ronde 1\nGeverifieerde mislukte runs met een getekende worker verwerkt: "+r.reviewed.length+".\n"
+              :"\n### Openbare ronde 1\nGeen actuele mislukte pushrun. Geen werkelijk workerresultaat om te hervatten.\n");'
+      - name: Bewaar uitsluitend het openbare proefjournaal
+        if: steps.first_public.outputs.count != '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-rehearsal-checkpoint
+          path: |
+            ${{ runner.temp }}/first-journal/worker-events.head
+            ${{ runner.temp }}/first-journal/worker-events.jsonl
+          if-no-files-found: error
+          retention-days: 1
+      - name: Zet het journaal terug op een nieuw pad
+        if: steps.first_public.outputs.count != '0'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: public-rehearsal-checkpoint
+          path: ${{ runner.temp }}/restored-journal
+      - name: Controleer hervatting zonder dubbeltelling
+        if: steps.first_public.outputs.count != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          openssl genpkey -algorithm ED25519 -out "$keys/sign.pem"
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/verify.pem"
+          export EAI_WORKER_ISSUER=github-public-rehearsal
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
+          export EAI_REQUIRE_WORKER_CERTIFICATE=1
+          cmp "$RUNNER_TEMP/first-journal/worker-events.head" "$RUNNER_TEMP/restored-journal/worker-events.head"
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json "$RUNNER_TEMP/restored-journal" > "$RUNNER_TEMP/second-public.json"
+          node --input-type=module -e '
+            import {appendFileSync,readFileSync} from "node:fs";
+            import assert from "node:assert/strict";
+            const load=n=>JSON.parse(readFileSync(process.env.RUNNER_TEMP+"/"+n+"-public.json","utf8"));
+            const first=load("first"), second=load("second");
+            const key=f=>JSON.stringify([f.repository,f.workflow,f.runId,f.commit]);
+            const prior=new Set(first.reviewed.map(x=>key(x.finding)));
+            assert.equal(second.checked.length,2);
+            assert.equal(second.awaitingJobEvidence.length,0);
+            assert.ok(second.candidates.newOutputs.every(x=>!prior.has(key(x))));
+            const seen=second.current.filter(x=>prior.has(key(x.finding))).length;
+            assert.equal(seen,prior.size,"GitHub CI status changed between rounds; restart proof not established");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,"\n### Openbare ronde 2\nCheckpoint uit GitHub hersteld. Dezelfde "+seen+" opdracht(en) opnieuw gezien; geen enkel eerder resultaat opnieuw geschreven.\n");'

@@ -1,3 +1,4 @@
+import {CI_WORKER_POLICY} from "../../operations/src/ci-worker-contract.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import {expireLocalLeases} from "../../operations/src/leases.ts";
 import {projectLocalQueue} from "../../operations/src/queue.ts";
 import {productionLineView} from "../../operations/src/production-line.ts";
 import {verifyGitHubActionsRun,type GitHubReader} from "../../operations/src/github-actions.ts";
+import { inspectOwnerRelease, parseOwnerReleaseConfig, type OwnerReleaseConfig } from "../../operations/src/owner-release.ts";
 import {measureArtifactBytes,preflightArtifactUpload,ArtifactInputError} from "../../operations/src/artifact-bytes.ts";
 import {verifyGitHubRunArtifact,checkArtifactSelection} from "../../operations/src/github-artifact.ts";
 import {claimTextJob,heartbeatTextJob,completeTextJob,validateJobReference,
@@ -74,6 +76,10 @@ export interface Config {
   executorTokens?: Record<string,ExecutorIdentity>;
   /** Optional read-only GitHub token for private repositories. Never sent to workers. */
   githubReadToken?:string;
+  /** Opt-in owner release view. Never taken from browser inputs or model output. */
+  ownerRelease?: OwnerReleaseConfig;
+  /** Test-only injection of live-site HTTP transport. */
+  ownerLiveReader?: GitHubReader;
   /** Test-only injection of GitHub HTTP transport. */
   githubActionReader?:GitHubReader;
   /** Optional smaller local upload limit used in deterministic tests. */
@@ -230,6 +236,10 @@ function canonicalEvidence(raw: any, actor: Actor, eventId: string, citable: Set
 }
 
 export function makeServer(cfg: Config) {
+  const ownerRelease = cfg.ownerRelease ? parseOwnerReleaseConfig(cfg.ownerRelease) : undefined;
+  if (ownerRelease && !Object.values(cfg.tokens).some(principal =>
+    principal.actor.kind === "person" && principal.actor.id === ownerRelease.ownerActorId && canAudit(principal)))
+    throw new Error("owner release view requires a matching person with audit permission");
   const problems = lintPack(cfg.pack);
   if (problems.length) throw new Error("pack is invalid:\n" + problems.join("\n"));
   const atoms = new Map(cfg.pack.atoms.map((a) => [a.id, a]));
@@ -473,6 +483,22 @@ export function makeServer(cfg: Config) {
         });
         return res.end(readFileSync(new URL("../../../prototypes/dashboard/index.html", import.meta.url)));
       }
+      // This shell contains only a form, no owner or release information.
+      if (req.method === "GET" && url.pathname === "/owner" && ownerRelease) {
+        const nonce = randomUUID();
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-robots-tag": "noindex, nofollow",
+          "referrer-policy": "no-referrer",
+          "content-security-policy": "default-src 'none'; script-src 'nonce-" + nonce +
+            "'; style-src 'nonce-" + nonce + "'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        });
+        return res.end(readFileSync(new URL("../../client/owner-release.html", import.meta.url), "utf8")
+          .replaceAll("__EAI_NONCE__", nonce).replace("__EAI_AUTH_MODE__", "local"));
+      }
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
       const principal = Object.prototype.hasOwnProperty.call(cfg.tokens, token) ? cfg.tokens[token] : undefined;
       const executor=cfg.executorTokens&&Object.prototype.hasOwnProperty.call(cfg.executorTokens,token)?
@@ -535,6 +561,21 @@ export function makeServer(cfg: Config) {
       }
       if(!principal)return json(res,403,{error:"executor token cannot access regular API"});
       const actor=principal.actor;
+      if (url.pathname === "/owner/release") {
+        if (!ownerRelease) return json(res, 404, { error: "not found" });
+        if (actor.kind !== "person" || actor.id !== ownerRelease.ownerActorId || !canAudit(principal))
+          return json(res, 403, { error: "owner release access required" });
+        if (req.method !== "GET") return json(res, 405, { error: "GET required" });
+        if (url.search) return json(res, 400, { error: "release target is configured on the server" });
+        try {
+          const journalVerified = !!operations && operations.verify().ok;
+          return json(res, 200, await inspectOwnerRelease(ownerRelease, {
+            github: cfg.githubActionReader, live: cfg.ownerLiveReader, token: cfg.githubReadToken,
+            ops: journalVerified ? readableOps() : undefined, journalVerified,
+          }));
+        } catch { return json(res, 502, { error: "configured GitHub pull request unavailable or could not be verified" }); }
+      }
+
       // A separate, authorized operations record. No model can raise atom evidence
       // through this endpoint; no worker receives authority to modify other logs.
       if (url.pathname.startsWith("/ops/")) {
@@ -997,7 +1038,10 @@ export function makeServer(cfg: Config) {
           catch{return json(res,503,{error:"local queue unavailable"})}
         }
         if (req.method === "GET" && url.pathname === "/ops/catalog") {
-          try { return json(res, 200, catalogOverview(readableOps())); }
+          try {
+            const current=readableOps();
+            return json(res,200,catalogOverview(current,builtinInventoryForState(current,cfg.repoSearchRoot)));
+          }
           catch { return json(res, 503, { error: "operations journal changed or unavailable" }); }
         }
         if (req.method === "GET" && url.pathname === "/ops/verify") {
@@ -1132,7 +1176,8 @@ export function makeServer(cfg: Config) {
         const missionTrace=/^\/ops\/missions\/([a-z][a-z0-9-]{2,63})\/trace$/.exec(url.pathname);
         if(req.method==="GET"&&missionTrace){
           try{
-            return json(res,200,buildMissionTrace(operations.snapshot(),missionTrace[1]));
+            return json(res,200,{...buildMissionTrace(operations.snapshot(),missionTrace[1]),
+              refusedStarts:operations.refusedStarts(missionTrace[1])});
           }catch(e){
             if(String(e).includes("unknown mission"))throw new HttpError(404,"unknown mission");
             throw new HttpError(503,"execution trace unavailable");
@@ -1518,8 +1563,11 @@ export function makeServer(cfg: Config) {
           const raw=await readBody(req,maxBodyBytes);
           if(raw.trim()&&raw.trim()!=="{}")throw new HttpError(422,"step does not accept an execution payload");
           try{
-            if(operations.snapshot().missions[missionStep[1]]?.automation?.enabled)
+            if(operations.snapshot().missions[missionStep[1]]?.automation?.enabled){
+              operations.recordRefusedStart({attempted:"task.started",missionId:missionStep[1],
+                reason:"automatic execution is active",actor});
               throw new Error("stop automatic execution before manual steps");
+            }
             return json(res,200,runMissionStep(operations,missionStep[1],4,cfg.repoSearchRoot));
           }
           catch(e){throw new HttpError(422,(e as Error).message)}
@@ -1565,8 +1613,11 @@ export function makeServer(cfg: Config) {
           const missionId=missionAction[1],action=missionAction[2];
           try{
             if(action==="run"){
-              if(operations.snapshot().missions[missionId]?.automation?.enabled)
+              if(operations.snapshot().missions[missionId]?.automation?.enabled){
+                operations.recordRefusedStart({attempted:"task.started",missionId,
+                  reason:"automatic execution is active",actor});
                 throw new Error("stop automatic execution before manual runs");
+              }
               return json(res,200,runMissionUntilBlocked(operations,missionId,32,cfg.repoSearchRoot));
             }
             const event={type:action==="pause"?"mission.pause" as const:"mission.resume" as const,missionId};
@@ -1575,6 +1626,7 @@ export function makeServer(cfg: Config) {
           }catch(e){throw new HttpError(422,(e as Error).message)}
         }
         if (req.method === "POST" && url.pathname === "/ops/events") {
+          if(actor.id===CI_WORKER_POLICY.actor)throw new HttpError(403,"worker admission must originate from the native candidate runner");
           requireWritableIntegrity();
           let raw: unknown;
           try { raw = JSON.parse((await readBody(req, maxBodyBytes)) || "{}"); }
@@ -1586,6 +1638,7 @@ export function makeServer(cfg: Config) {
             throw new HttpError(422, "operations event must be an object");
           }
           if ((raw as any).type==="quality.record")throw new HttpError(403,"quality measurements must originate from a server-side evaluator");
+          if (["intake.observe","intake.triaged","intake.candidate-output"].includes((raw as any).type))throw new HttpError(403,"intake observations must originate from the repository reader");
           if ((raw as any).type==="code.activity")throw new HttpError(403,"code history must originate from the controlled code routes");
           if (["mission.create","mission.extend","mission.release.submit","mission.release.review","mission.release.ci.observe","mission.release.artifact.observe","mission.release.github-artifact.observe","mission.pause","mission.resume","mission.gate.resolve","task.started","task.lease.claim","task.lease.renew","task.lease.expire","task.completed","task.failed","task.retry","task.recover","mission.automation.start","mission.automation.stop"].includes((raw as any).type)) {
             throw new HttpError(403,"mission transitions require their dedicated server route");
@@ -1869,6 +1922,8 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").h
     repoSearchRoot: process.env.EAI_REPO_SEARCH_ROOT ? resolve(process.env.EAI_REPO_SEARCH_ROOT) : undefined,
     planningModel: process.env.EAI_PLAN_MODEL ? localOllamaPlanningModel({model:process.env.EAI_PLAN_MODEL}) : undefined,
     githubReadToken:process.env.EAI_GITHUB_READ_TOKEN,
+    ownerRelease: process.env.EAI_OWNER_RELEASE ? parseOwnerReleaseConfig(
+      JSON.parse(readFileSync(process.env.EAI_OWNER_RELEASE, "utf8"))) : undefined,
     pack: JSON.parse(readFileSync(process.env.EAI_PACK ?? "packs/sow-demo/pack.json", "utf8")),
     tokens: JSON.parse(readFileSync(tokenFile, "utf8")),
     witness,

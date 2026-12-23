@@ -1,0 +1,12 @@
+{
+  "role": "dependency-mapper",
+  "version": "0.1.0",
+  "sourceSha256": "026d980e81e3151e0ff2bfe99bb9b7be08b19ef08b9a5e3f1d1e470b0c07b271",
+  "suite": "catalogue-dependency-mapper-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}

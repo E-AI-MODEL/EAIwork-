@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "github-candidate-fixtures",
+    "keyId": "32e9800e5aca415d1e612b2525ca8c9538cba83d5c7f056edfa6f67fcba84629",
+    "subject": {
+      "workerId": "candidate-phase-dispatcher",
+      "version": "0.1.0",
+      "sourceSha256": "ae7045a96be6535ce82b4783ca9a4eda7578da9b0deb1fea3631b194b017ac0a",
+      "contractSha256": "47dbb683a64d3b40d112879c3cb565833f0f0ab5d00e0539c91350abb7dde92c",
+      "suite": "candidate-hierarchy-fixtures-v1",
+      "passed": 3,
+      "total": 3
+    }
+  },
+  "signature": "Mbi0la66dSPXrZkXeK7S5MWrvyaeLgFswnbWgRgG9KhTjaqsyi0M/jCybSf14wzwl6M87aSbQHlqHNDEkmhsDA=="
+}

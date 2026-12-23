@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "github-candidate-fixtures",
+    "keyId": "32e9800e5aca415d1e612b2525ca8c9538cba83d5c7f056edfa6f67fcba84629",
+    "subject": {
+      "workerId": "delivery-check",
+      "version": "0.1.0",
+      "sourceSha256": "a5f11e7c566884b0e0ab01c9e06087b60848daf5deeeaab6e66b3a6312a9c8b6",
+      "contractSha256": "d3c546ca84f5d9d1914175dbeb5b9caee4628bf0322fe41df23caf3516d969a8",
+      "suite": "catalogue-delivery-check-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "DbowuFnTEtwZI8B3H5mg95cDKWmgLwI7mKkeRoTaITJ3avnfnrbW7CISZe9g+ZmtArlWtpIxZ6vzESWdG4DyBQ=="
+}

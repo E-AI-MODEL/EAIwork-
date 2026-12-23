@@ -1,0 +1,163 @@
+name: EAIwork repo-review
+on:
+  schedule:
+    - cron: '13 4 * * *'
+    - cron: '13 16 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: eaiwork-repo-review-checkpoint
+  cancel-in-progress: false
+
+jobs:
+  public-pilot:
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Zoek het vorige betrouwbare journaal
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/repo-review-checkpoint.ts
+      - name: Herstel alleen het journaal van deze workflow
+        if: steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run_id }}
+          name: repo-review-journal
+          path: .review-journal
+      - name: Voer de leesproef uit
+        env:
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
+          WORKER_SIGN_PEM: ${{ secrets.EAI_WORKER_SIGN_PEM }}
+          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+          EAI_REQUIRE_WORKER_CERTIFICATE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$PREVIOUS_RUN_ID" ]]; then
+            test -f .review-journal/worker-events.head
+            test -f .review-journal/worker-events.jsonl
+            node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try { if(!s.verify().ok)process.exitCode=1; }finally{s.close()}'
+          fi
+          if [[ -z "$EAI_WORKER_ISSUER" || -z "$WORKER_SIGN_PEM" || -z "$WORKER_VERIFY_PEM" ]]; then
+            echo "Worker issuer is not configured. Nothing was run or activated." >&2
+            exit 2
+          fi
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf -- "$keys"' EXIT
+          printf '%s\n' "$WORKER_SIGN_PEM" > "$keys/sign.pem"
+          printf '%s\n' "$WORKER_VERIFY_PEM" > "$keys/verify.pem"
+          unset WORKER_SIGN_PEM WORKER_VERIFY_PEM
+          export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
+          export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
+          rc=0
+          node packages/cli/src/eai.ts repo-review examples/repo-review-public.json .review-journal > review-result.json || rc=$?
+          if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));if(!Array.isArray(r.checked)||r.checked.length!==2||!Array.isArray(r.reviewed)||!Array.isArray(r.awaitingJobEvidence))process.exit(2);console.log(JSON.stringify({checked:r.checked.map(x=>({repository:x.repository,status:x.status})),new:r.reviewed.length,openEvidence:r.awaitingJobEvidence.length}));'
+          node packages/cli/src/eai.ts catalog-reconcile .review-journal/catalogue "$keys/catalogue-next" > catalogue-result.json
+          if [[ -d .review-journal/catalogue ]]; then mv .review-journal/catalogue "$keys/previous-catalogue"; fi
+          mv "$keys/catalogue-next" .review-journal/catalogue
+          test -f .review-journal/worker-events.head
+          touch .review-journal/worker-events.jsonl
+          node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try{if(!s.verify().ok)process.exitCode=1;}finally{s.close()}'
+          if [[ "$rc" -ne 0 ]]; then touch .review-incomplete; echo "::warning::Onvolledige leesronde. Het geverifieerde journaal blijft bewaard."; fi
+      - name: Bewaar het geverifieerde journaal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repo-review-journal
+          path: |
+            .review-journal/worker-events.head
+            .review-journal/worker-events.jsonl
+            .review-journal/catalogue/holds.json
+            .review-journal/catalogue/queue.json
+            .review-journal/catalogue/*/worker.ts
+            .review-journal/catalogue/*/contract.json
+            .review-journal/catalogue/*/manifest.json
+            .review-journal/catalogue/*/certificate.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de stand in GitHub Actions
+        if: always()
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo '## EAIwork · repo-review'
+            if [[ "$JOB_STATUS" == "success" && -s review-result.json ]]; then
+              node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));console.log("- Repositories in deze ronde: "+r.checked.length+"\n- Nieuwe beoordeelde runs: "+r.reviewed.length+"\n- Runs die nog jobbewijs missen: "+r.awaitingJobEvidence.length);'
+              if [[ -f .review-incomplete ]]; then echo '- Resultaat: onvolledige leesronde.'; fi
+              node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("catalogue-result.json","utf8"));for(const x of r.rows)console.log("- Catalogus: "+x.role+": "+x.status+(x.reason?" ("+x.reason+")":""));'
+              echo '- Journaal: zie het artifact `repo-review-journal`.'
+              echo '- Dit is rondebewijs, geen live-vrijgave van alle workers.'
+            else
+              echo 'De ronde is niet afgerond. Er is geen nieuwe status bevestigd. Zie de falende stap hierboven.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Bewaar gebouwde kandidaat afzonderlijk van het journaal
+        continue-on-error: true
+        if: hashFiles('.review-journal/candidates/**/manifest.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repo-review-candidate
+          path: |
+            .review-journal/candidates/**/worker.ts
+            .review-journal/candidates/**/manifest.json
+            .review-journal/candidates/**/contract.json
+            .review-journal/candidates/**/certificate.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  review-catalogue:
+    needs: public-pilot
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: repo-review-journal
+          path: .review-journal
+      - name: Controleer kandidaten onafhankelijk van de Builder
+        shell: bash
+        env:
+          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
+          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+        run: |
+          set -euo pipefail
+          test -n "$EAI_WORKER_ISSUER"
+          test -n "$WORKER_VERIFY_PEM"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$WORKER_VERIFY_PEM" > "$key"
+          unset WORKER_VERIFY_PEM
+          node packages/cli/src/eai.ts catalog-review .review-journal/catalogue "$EAI_WORKER_ISSUER" "$key" > independent-review.json
+          {
+            echo '## Aparte workercontrole'
+            node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("independent-review.json","utf8"));for(const row of r.rows)console.log("- "+row.role+": "+row.status+" ("+row.checks+" onafhankelijke controles)");'
+            echo 'Deze controle geeft geen uitvoerrechten.'
+          } >> "$GITHUB_STEP_SUMMARY"

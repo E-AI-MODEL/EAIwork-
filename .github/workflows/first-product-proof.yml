@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 4 * * *'
+    - cron: '23 16 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Prepare real Docker tests
+        if: github.event_name != 'schedule'
         run: |
           set -euo pipefail
           docker version
@@ -45,6 +49,7 @@ jobs:
       - name: Pull actual coding model
         run: ollama pull qwen2.5-coder:3b
       - name: Prewarm the real coding model with a bounded request
+        id: prewarm
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --max-time 180 \
@@ -52,6 +57,7 @@ jobs:
             --data '{"model":"qwen2.5-coder:3b","prompt":"Say ready.","stream":false,"options":{"num_predict":12}}' \
             http://127.0.0.1:11434/api/generate > /dev/null
       - name: Produce and check a real model-generated product
+        if: github.event_name != 'schedule'
         env:
           EAI_FIRST_PRODUCT_MODEL: qwen2.5-coder:3b
           EAI_FIRST_PRODUCT_EXPECTED_DIGEST: f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225
@@ -59,9 +65,56 @@ jobs:
           EAI_FIRST_PRODUCT_OUTPUT_DIR: dist/first-product-proof
         run: npm run proof:first-product
       - name: Save tested product and measured model provenance
+        if: github.event_name != 'schedule'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eaiwork-first-product-proof
           path: dist/first-product-proof/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Maak een Builder- en testopdracht voor een ontbrekende catalogusrol
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/catalogue-proposal.ts assignment "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-proposal/proposal.json"
+      - name: Bewaar uitsluitend het voorstel voor de volgende beoordeling
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-proposal
+          path: ${{ runner.temp }}/catalogue-proposal/proposal.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Propose a small novel catalogue role seed (not executable)
+        if: always() && steps.prewarm.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        id: novel-seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/catalogue-proposal.ts seed "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
+      - name: Preserve the valid seed even if detail generation later fails
+        if: always() && steps.novel-seed.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-new-role-seed
+          path: ${{ runner.temp }}/catalogue-new-role-seed/seed.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Elaborate the seed into an inert role proposal
+        if: always() && steps.novel-seed.outputs.valid == 'true'
+        id: novel-role
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/catalogue-proposal.ts detail "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/catalogue-new-role-proposal/proposal.json" "$RUNNER_TEMP/catalogue-new-role-seed/seed.json"
+      - name: Preserve the inert novel-role proposal separately
+        if: always() && steps.novel-role.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-new-role-proposal
+          path: ${{ runner.temp }}/catalogue-new-role-proposal/proposal.json
+          if-no-files-found: error
+          retention-days: 7

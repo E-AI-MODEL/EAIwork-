@@ -17,6 +17,13 @@
     "serve": "node packages/server/src/server.ts",
     "demo:dashboard": "node scripts/local-demo.ts",
     "local:ollama": "node scripts/local-ollama.ts",
-    "proof:first-product": "EAI_FIRST_PRODUCT_SMOKE=1 node --test tests/first-product-smoke.test.ts"
+    "proof:first-product": "EAI_FIRST_PRODUCT_SMOKE=1 node --test tests/first-product-smoke.test.ts",
+    "readme:check": "node scripts/update-readme.ts --check",
+    "readme:update": "node scripts/update-readme.ts --write"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.2",
+    "cf": "1.0.0-rc.2",
+    "vite": "8.3.8"
   }
 }

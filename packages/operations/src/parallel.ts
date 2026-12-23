@@ -107,8 +107,12 @@ export async function runParallelPureText(
   const first=store.snapshot();
   const mission=first.missions[missionId];
   if(!mission)throw new Error("unknown mission");
-  if(mission.paused||mission.automation?.enabled)
+  if(mission.paused||mission.automation?.enabled){
+    store.recordRefusedStart({attempted:"task.lease.claim",missionId,
+      reason:mission.paused?"mission paused":"automatic execution is active",
+      actor:{kind:"system",id:"system:mission-runner"}});
     throw new Error("pause or stop automatic execution before parallel manual work");
+  }
   if(Object.values(mission.tasks).some(t=>t.status==="running"))
     throw new Error("review previously claimed work before starting parallel workers");
 
