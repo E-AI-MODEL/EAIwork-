@@ -9,7 +9,7 @@ const seed="evidence/catalogue-role-factory";
 test("verified output changes the next round's build; restored code is never imported",async()=>{
  const root=await mkdtemp(join(tmpdir(),"catalogue-next-phase-")),a=join(root,"a"),b=join(root,"b"),c=join(root,"c"),d=join(root,"d");
  try{
- const first=await buildRound(seed,a);assert.equal(first.newRole,"phase-planner");
+ const first=await buildRound(seed,a);assert.equal(first.newRole,"phase-planner");assert.ok(first.knowledge?.selected.some(r=>r.id==="manifest-before-evaluation"));
  assert.deepEqual(first.blockedByDependencies,["provenance-reporter","task-decomposer"]);
  assert.equal(first.planning.worker,"resource-planner");
  assert.equal(first.planning.origin,"previous-verified-shelf");
@@ -21,12 +21,12 @@ test("verified output changes the next round's build; restored code is never imp
  assert.deepEqual(second.blockedByDependencies,["provenance-reporter"]);
  assert.deepEqual(second.planning.output.selected,["task-decomposer"]);
  assert.equal((await reviewRound(a,b)).verified.length,5);
- const third=await buildRound(b,c);assert.equal(third.newRole,"provenance-reporter");
+ const third=await buildRound(b,c);assert.equal(third.newRole,"provenance-reporter");assert.ok(third.knowledge?.selected.some(r=>r.id==="evidence-ledger-integrity"));
  const decomposed=third.receipts.find(r=>r.worker==="task-decomposer")!;
  assert.deepEqual(decomposed.output.tasks,[{id:"provenance-reporter:build",dependsOn:[]},{id:"provenance-reporter:review",dependsOn:["provenance-reporter:build"]}]);
  assert.deepEqual(third.receipts.find(r=>r.worker==="phase-planner")!.output.phases,[["provenance-reporter:build"],["provenance-reporter:review"]]);
  assert.equal((await reviewRound(b,c)).verified.length,6);
- const fourth=await buildRound(c,d);assert.equal(fourth.state,"no-new-implementation");assert.equal(fourth.newRole,null);
+ const fourth=await buildRound(c,d);assert.equal(fourth.state,"no-new-implementation");assert.equal(fourth.newRole,null);assert.equal(fourth.knowledge,null);
  assert.deepEqual(fourth.receipts.find(r=>r.worker==="provenance-reporter")!.output,{complete:true,missing:[],recorded:["task-decomposer","phase-planner","risk-planner","resource-planner"]});
  const last=await reviewRound(c,d);assert.equal(last.queue.length,56);assert.ok(last.queue.some(r=>r.state==="held"));assert.equal(last.activations,0);
  assert.deepEqual(await readFile(join(a,"phase-planner","certificate.json")),await readFile(join(d,"phase-planner","certificate.json")));

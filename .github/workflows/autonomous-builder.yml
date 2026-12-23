@@ -25,6 +25,10 @@ on:
       - 'scripts/autonomy-*'
       - 'tests/autonomy-*'
       - 'generated/**'
+      - 'technical-knowledge/**'
+      - 'packages/operations/src/technical-knowledge.ts'
+      - 'scripts/technical-knowledge.ts'
+      - 'tests/technical-knowledge.test.ts'
   schedule:
     # Several chances: GitHub skips many scheduled runs. Extra rounds find nothing new and change nothing.
     - cron: '47 2,8,14,20 * * *'

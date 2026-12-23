@@ -1,0 +1,389 @@
+{
+  "format": "eaiwork-technical-knowledge-v1",
+  "records": [
+    {
+      "id": "closed-contract-range",
+      "title": "Closed contract range validation",
+      "tags": [
+        "contract",
+        "integer",
+        "range",
+        "validation"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "schema-check",
+        "phase-integrator",
+        "duration-totaller"
+      ],
+      "taskKinds": [
+        "schema-check",
+        "phase-integrate",
+        "duration-total"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/EAIwork-",
+        "path": "packages/operations/src/build-contract.ts",
+        "revision": "3688522bf66973405e2955e966b540d2b91bb0df",
+        "url": "https://github.com/E-AI-MODEL/EAIwork-/blob/main/packages/operations/src/build-contract.ts",
+        "license": "PolyForm Noncommercial 1.0; original paraphrase only"
+      },
+      "status": "source-inspected",
+      "conditions": "Use contract bounds for examples and generated inputs; compare exact input and output types.",
+      "limits": "A valid shape does not establish semantic usefulness or correct example calculations.",
+      "related": [],
+      "supersedes": [],
+      "body": "A numeric contract accepts only safe integers inside its declared minimum and maximum. A retry should retain the refusal rather than counting it as a new independent observation.",
+      "sha256": "e6036fd681afb61c8a9b26c32a052cc6bb096c54b6cd0cecce0b7179d28143eb",
+      "file": "records/closed-contract-range.md"
+    },
+    {
+      "id": "evidence-ledger-integrity",
+      "title": "Evidence ledger scope and fingerprint deduplication",
+      "tags": [
+        "evidence",
+        "ledger",
+        "hash",
+        "provenance",
+        "deduplication"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "provenance-reporter",
+        "result-integrator",
+        "evidence-mapper",
+        "source-deduplicator"
+      ],
+      "taskKinds": [
+        "provenance-report",
+        "result-integrate",
+        "evidence-map",
+        "source-dedupe"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/NGBSE20.3",
+        "path": "ngbse/ledger.py",
+        "revision": "9a6b9a43e5644d34d9dd4206e8bc0f066453f0a7",
+        "url": "https://github.com/E-AI-MODEL/NGBSE20.3/blob/main/ngbse/ledger.py",
+        "license": "No root LICENSE found; no code reused"
+      },
+      "status": "source-inspected",
+      "conditions": "Use stable observation identity, known scope and explicit provenance.",
+      "limits": "Hashes establish recorded integrity, not truth; repeated records are not additional independent observations.",
+      "related": [],
+      "supersedes": [],
+      "body": "Append and replay typed evidence events with canonical hashes, scope checks and fingerprint deduplication. Keep fixture observations outside a live observation scope.",
+      "sha256": "5ba6fa0f88ab82e0c762b295127b1d75403a6b203ec039e4a2341e80c41162e6",
+      "file": "records/evidence-ledger-integrity.md"
+    },
+    {
+      "id": "manifest-before-evaluation",
+      "title": "Manifest-controlled ordered evaluation",
+      "tags": [
+        "manifest",
+        "phase",
+        "integration",
+        "schema"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "phase-integrator",
+        "result-integrator",
+        "phase-planner",
+        "schema-check"
+      ],
+      "taskKinds": [
+        "phase-integrate",
+        "result-integrate",
+        "phase-plan",
+        "schema-check"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/EAT_me",
+        "path": "eatme/engine.py",
+        "revision": "c55d7d1fcd9bf6d0a879f0470e0ea4c2220bb775",
+        "url": "https://github.com/E-AI-MODEL/EAT_me/blob/main/eatme/engine.py",
+        "license": "No root LICENSE found; no code reused"
+      },
+      "status": "source-inspected",
+      "conditions": "Use explicit manifests for ordered phase or result integration.",
+      "limits": "The checked manifest does not authorize actions or prove that the interpretation is correct; upstream path confinement is not established.",
+      "related": [],
+      "supersedes": [],
+      "body": "An authored manifest defines the order of records and missing records or validation issues prevent evaluation. A bounded rewrite is evaluated again with trace retained.",
+      "sha256": "469c56727d71fbd64757998e2e7e5116f80eeae1b5121fe8d3944fbc9515420b",
+      "file": "records/manifest-before-evaluation.md"
+    },
+    {
+      "id": "memory-no-authority",
+      "title": "Remembering does not grant steering authority",
+      "tags": [
+        "memory",
+        "authority",
+        "negative",
+        "review"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [],
+      "taskKinds": [],
+      "source": {
+        "repo": "E-AI-MODEL/shadowseed-pro",
+        "path": "docs/ARCHIVE-STATUS.md",
+        "revision": "12bb2036e430fb58698f031933ecd3a68c8e60ac",
+        "url": "https://github.com/E-AI-MODEL/shadowseed-pro/blob/main/docs/ARCHIVE-STATUS.md",
+        "license": "PolyForm Noncommercial 1.0; no code reused"
+      },
+      "status": "source-inspected",
+      "conditions": "Use stored notes as a source of candidate ideas only and preserve rejected cases.",
+      "limits": "Archived research does not establish improvement over ordinary notes; no source code reused.",
+      "related": [
+        "evidence-ledger-integrity"
+      ],
+      "supersedes": [],
+      "body": "Archived research distinguishes a remembered candidate from permission to steer and preserves failed and null tests; repetition is not independent confirmation.",
+      "sha256": "53c7d90dc8f009a46ece363148be26fd0e077bfd33494aa16bfe126f34051266",
+      "file": "records/memory-no-authority.md"
+    },
+    {
+      "id": "phase-range-retry-lesson",
+      "title": "Phase integrator integer range retries",
+      "tags": [
+        "integer",
+        "range",
+        "retry",
+        "phase-integrator"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "phase-integrator"
+      ],
+      "taskKinds": [
+        "phase-integrate"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/EAIwork-",
+        "path": "actions/runs/51380447543",
+        "revision": "run:51380447543",
+        "url": "https://github.com/E-AI-MODEL/EAIwork-/actions/runs/51380447543",
+        "license": "Public run metadata; no code reused"
+      },
+      "status": "candidate",
+      "conditions": "Review the affected contract and exact example against its minimum and maximum before changing the drafter.",
+      "limits": "No independent review or causal diagnosis; candidate only, not supplied as model guidance.",
+      "related": [
+        "closed-contract-range"
+      ],
+      "supersedes": [],
+      "body": "Run 51380447543 recorded three identical integer-out-of-range retries for phase-integrator-part-8ffb10a3. This is one observed recurring refusal in one build, not three independent observations.",
+      "sha256": "b8cc67b3be40f51628bc05f4f9acb19fa454d1e9a3f5f1e7d2b0cb31980fd61c",
+      "file": "records/phase-range-retry-lesson.md"
+    },
+    {
+      "id": "retrieval-scope-ranking",
+      "title": "Scoped retrieval and source family ranking",
+      "tags": [
+        "retrieval",
+        "ranking",
+        "scope",
+        "deduplication"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [],
+      "taskKinds": [],
+      "source": {
+        "repo": "E-AI-MODEL/-rag-eat-starter-kit",
+        "path": "src/ragkit/retrieval.py",
+        "revision": "14faf71294cfbbf8fdec9c82ec6257563f6d089b",
+        "url": "https://github.com/E-AI-MODEL/-rag-eat-starter-kit/blob/main/src/ragkit/retrieval.py",
+        "license": "MIT; original paraphrase only"
+      },
+      "status": "source-inspected",
+      "conditions": "Use a bounded corpus with trusted scope metadata and query terms.",
+      "limits": "A ranked hit is not evidence that a claim is correct; malformed metadata and copied families must not create independent support.",
+      "related": [
+        "source-required-response"
+      ],
+      "supersedes": [],
+      "body": "Filter authorized source groups before lexical ranking; preserve section and version metadata, require real term overlap and collapse repeated representations of one source family.",
+      "sha256": "ad744ff75e838a4051874c35b6d86f4984e7c4da23b1b3376d497663bc89eb11",
+      "file": "records/retrieval-scope-ranking.md"
+    },
+    {
+      "id": "solver-unknown-not-pass",
+      "title": "Solver unknown is not a pass",
+      "tags": [
+        "solver",
+        "constraints",
+        "schema",
+        "verification",
+        "limits"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "schema-check",
+        "consistency-checker",
+        "goal-reviewer",
+        "phase-integrator"
+      ],
+      "taskKinds": [
+        "schema-check",
+        "consistency-check",
+        "goal-review",
+        "phase-integrate"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/eainesy",
+        "path": "src/lib/eainesy/z3cert.ts",
+        "revision": "2ebca38d6c35cf1259c2cc32cc5816b08badafeb",
+        "url": "https://github.com/E-AI-MODEL/eainesy/blob/main/src/lib/eainesy/z3cert.ts",
+        "license": "No root LICENSE found; no code reused"
+      },
+      "status": "source-inspected",
+      "conditions": "Use explicit constraint inputs and preserve unresolved outcomes.",
+      "limits": "Numerical consistency is not semantic correctness; no solver is installed or invoked by this knowledge record.",
+      "related": [],
+      "supersedes": [],
+      "body": "Distinguish satisfiable, unsatisfiable, unknown and skipped; preserve bounded execution and do not count unknown or skipped as successful verification.",
+      "sha256": "09fcbbb31c5efa514c88a10028026d66dd344c65ce785cd3d1bee017e1b6e22f",
+      "file": "records/solver-unknown-not-pass.md"
+    },
+    {
+      "id": "source-required-response",
+      "title": "Source-required result differs from navigation",
+      "tags": [
+        "source",
+        "classification",
+        "result",
+        "verification"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "result-integrator",
+        "provenance-reporter",
+        "goal-reviewer"
+      ],
+      "taskKinds": [
+        "result-integrate",
+        "provenance-report",
+        "goal-review"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/door0101",
+        "path": "src/utils/responsePipeline.ts",
+        "revision": "409cbc2bc9132e094fb5a5f9706156b5744286ae",
+        "url": "https://github.com/E-AI-MODEL/door0101/blob/95b57b6caf0140317d69caabc7d239edcac65904/src/utils/responsePipeline.ts",
+        "license": "No root LICENSE found; no code reused"
+      },
+      "status": "source-inspected",
+      "conditions": "Use an explicit output class before checking source requirements.",
+      "limits": "Keyword routing can misclassify and link presence does not establish truth; this is the earlier public Door0101 repository.",
+      "related": [],
+      "supersedes": [],
+      "body": "A response class that makes a source-dependent claim requires verified source links; navigation and clarification have different requirements.",
+      "sha256": "6f232f616d3d2ad43995d4e93cc36f9bdb40be1cd204d74108da5e791f36e804",
+      "file": "records/source-required-response.md"
+    },
+    {
+      "id": "typed-anchor-identity",
+      "title": "Typed anchors preserve identity separately from validation",
+      "tags": [
+        "identity",
+        "reference",
+        "provenance",
+        "schema"
+      ],
+      "capabilities": [
+        "contract-drafting",
+        "code-generation"
+      ],
+      "phases": [
+        "contract",
+        "build"
+      ],
+      "roles": [
+        "provenance-reporter",
+        "schema-check",
+        "result-integrator",
+        "evidence-mapper"
+      ],
+      "taskKinds": [
+        "provenance-report",
+        "schema-check",
+        "result-integrate",
+        "evidence-map"
+      ],
+      "source": {
+        "repo": "E-AI-MODEL/EAT-inline",
+        "path": "src/eat_inline.py",
+        "revision": "5ab068bb52285b4568cd9225e4ecc13440ba5137",
+        "url": "https://github.com/E-AI-MODEL/EAT-inline/blob/main/src/eat_inline.py",
+        "license": "Apache-2.0; original paraphrase only"
+      },
+      "status": "source-inspected",
+      "conditions": "Use typed reference tokens and stable locators in traceable outputs.",
+      "limits": "A syntactically valid reference does not establish that the intended entity is correct.",
+      "related": [],
+      "supersedes": [],
+      "body": "Explicit typed text references retain the original value and offsets. Keep parsing, reference resolution and factual validation separate.",
+      "sha256": "1e0824791f1cb550cc99ed2831af771241b8f94c4e22b987c51f37214df1d442",
+      "file": "records/typed-anchor-identity.md"
+    }
+  ],
+  "sha256": "b5f7405df8c192b6932b01b6b39a9868560392f6e28ce75086a1be2ef28546d0"
+}

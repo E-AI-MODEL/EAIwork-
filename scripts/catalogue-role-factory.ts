@@ -8,6 +8,8 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {buildCatalogueWorker,catalogueRecipeIds,legacyCatalogueRecipeIds,reviewedCatalogueMaterial} from "../packages/operations/src/catalogue-builder.ts";
 import {cases} from "../packages/operations/src/catalogue-reviewer.ts";
 import {verifyWorkerBundle} from "../packages/operations/src/worker-certificate.ts";
+import {loadKnowledge,taskKnowledge} from "../packages/operations/src/technical-knowledge.ts";
+import {workerBlueprint} from "../packages/operations/src/catalog.ts";
 import {catalogueBuildQueue} from "../packages/operations/src/catalogue-build-queue.ts";
 const issuerId="catalogue-role-fixtures";
 const names=["certificate.json","contract.json","manifest.json","public.pem","worker.ts"];
@@ -49,6 +51,11 @@ function expectedAllocation(tasks:{id:string,cost:number,priority:number}[],budg
     if(t.cost<=budget){selected.push(t.id);budget-=t.cost;}else deferred.push(t.id);
   }
   return {selected,deferred,remaining:budget};
+}
+function plannedKnowledge(role:string|undefined){
+  if(!role)return null;
+  const blueprint=workerBlueprint(role);if(!blueprint)throw new Error("unknown planned role");
+  return taskKnowledge(loadKnowledge(),{role,taskKind:blueprint.taskKinds[0]!,purpose:blueprint.specialization},"build");
 }
 async function chooseRole(verified:string[],previous:string=tracked){
   const tasks=factoryPlan(verified),receipts:Receipt[]=[];
@@ -125,7 +132,7 @@ export async function buildRound(previous:string,out:string){
   await mkdir(out,{mode:0o700});
   for(const id of already)await cp(join(previous,id),join(out,id),{recursive:true,errorOnExist:true,force:false});
   if(next){const issuer={id:issuerId,...generateKeyPairSync("ed25519")};const dir=join(out,next);await buildCatalogueWorker(next,dir,issuer);await writeFile(join(dir,"public.pem"),issuer.publicKey.export({type:"spki",format:"pem"}),{flag:"wx"});}
-  const result={state:next?"new-candidate-built":"no-new-implementation",newRole:next??null,previous: [...already].sort(),planning,receipts,blockedByDependencies,activations:0};
+  const result={state:next?"new-candidate-built":"no-new-implementation",newRole:next??null,previous: [...already].sort(),planning,receipts,blockedByDependencies,knowledge:plannedKnowledge(next),activations:0};
   await writeFile(join(out,"round.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});return result;
 }
 export async function reviewRound(previous:string,out:string){
@@ -133,7 +140,7 @@ export async function reviewRound(previous:string,out:string){
   for(const id of before)for(const name of names)deepStrictEqual(await read(join(previous,id),name),await read(join(out,id),name),"original evidence changed");
   const {next:expected,planning,receipts,blockedByDependencies}=await chooseRole(before,previous);
   deepStrictEqual(ids,[...before,...expected?[expected]:[]].sort());
-  const result={state:expected?"new-candidate-built":"no-new-implementation",newRole:expected??null,previous:before,planning,receipts,blockedByDependencies,activations:0};
+  const result={state:expected?"new-candidate-built":"no-new-implementation",newRole:expected??null,previous:before,planning,receipts,blockedByDependencies,knowledge:plannedKnowledge(expected),activations:0};
   deepStrictEqual(JSON.parse(await read(out,"round.json")),result);
   return {...result,verified:after,queue:catalogueBuildQueue(ids)};
 }

@@ -31,7 +31,7 @@ chmod +x "$tmp/bin/gh"
 git init -q --bare "$tmp/origin"
 mkdir "$tmp/repo"
 cd "$tmp/repo"
-cp -a "$root/packages" "$root/scripts" "$root/evidence" "$root/.github" "$root/tests" .
+cp -a "$root/packages" "$root/scripts" "$root/evidence" "$root/technical-knowledge" "$root/.github" "$root/tests" .
 cp "$root/package.json" "$root/README.md" .
 # Exercise the generated README path even on a baseline with a stale section.
 printf "\n<!-- staging fixture -->\n" >> README.md
