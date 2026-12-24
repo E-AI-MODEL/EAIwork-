@@ -18,6 +18,9 @@ jobs:
     if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      # Only the public half. It reaches the reviewer through GitHub, not through the files under review.
+      verify_key: ${{ steps.review.outputs.verify_key }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,11 +42,10 @@ jobs:
           name: repo-review-journal
           path: .review-journal
       - name: Voer de leesproef uit
+        id: review
         env:
           PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
-          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
-          WORKER_SIGN_PEM: ${{ secrets.EAI_WORKER_SIGN_PEM }}
-          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+          EAI_WORKER_ISSUER: eaiwork-repo-review
           EAI_REQUIRE_WORKER_CERTIFICATE: '1'
         shell: bash
         run: |
@@ -53,25 +55,25 @@ jobs:
             test -f .review-journal/worker-events.jsonl
             node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try { if(!s.verify().ok)process.exitCode=1; }finally{s.close()}'
           fi
-          if [[ -z "$EAI_WORKER_ISSUER" || -z "$WORKER_SIGN_PEM" || -z "$WORKER_VERIFY_PEM" ]]; then
-            echo "Worker issuer is not configured. Nothing was run or activated." >&2
-            exit 2
-          fi
+          # Every round signs with a new key. The private half never leaves this step and is gone afterwards.
           umask 077
           keys="$(mktemp -d)"
           trap 'rm -rf -- "$keys"' EXIT
-          printf '%s\n' "$WORKER_SIGN_PEM" > "$keys/sign.pem"
-          printf '%s\n' "$WORKER_VERIFY_PEM" > "$keys/verify.pem"
-          unset WORKER_SIGN_PEM WORKER_VERIFY_PEM
+          openssl genpkey -algorithm ED25519 -out "$keys/sign.pem"
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/verify.pem"
           export EAI_WORKER_SIGN_KEY="$keys/sign.pem"
           export EAI_WORKER_VERIFY_KEY="$keys/verify.pem"
           rc=0
           node packages/cli/src/eai.ts repo-review examples/repo-review-public.json .review-journal > review-result.json || rc=$?
           if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
           node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("review-result.json","utf8"));if(!Array.isArray(r.checked)||r.checked.length!==2||!Array.isArray(r.reviewed)||!Array.isArray(r.awaitingJobEvidence))process.exit(2);console.log(JSON.stringify({checked:r.checked.map(x=>({repository:x.repository,status:x.status})),new:r.reviewed.length,openEvidence:r.awaitingJobEvidence.length}));'
-          node packages/cli/src/eai.ts catalog-reconcile .review-journal/catalogue "$keys/catalogue-next" > catalogue-result.json
+          previous_key=()
+          if [[ -d .review-journal/catalogue ]]; then previous_key=(.review-journal/catalogue/round-key.pem); test -f "${previous_key[0]}"; fi
+          node packages/cli/src/eai.ts catalog-reconcile .review-journal/catalogue "$keys/catalogue-next" "${previous_key[@]}" > catalogue-result.json
           if [[ -d .review-journal/catalogue ]]; then mv .review-journal/catalogue "$keys/previous-catalogue"; fi
           mv "$keys/catalogue-next" .review-journal/catalogue
+          cp "$keys/verify.pem" .review-journal/catalogue/round-key.pem
+          echo "verify_key=$(base64 -w0 "$keys/verify.pem")" >> "$GITHUB_OUTPUT"
           test -f .review-journal/worker-events.head
           touch .review-journal/worker-events.jsonl
           node --input-type=module -e 'import {OpsStore} from "./packages/operations/src/store.ts"; const s=new OpsStore(".review-journal"); try{if(!s.verify().ok)process.exitCode=1;}finally{s.close()}'
@@ -85,6 +87,7 @@ jobs:
             .review-journal/worker-events.jsonl
             .review-journal/catalogue/holds.json
             .review-journal/catalogue/queue.json
+            .review-journal/catalogue/round-key.pem
             .review-journal/catalogue/*/worker.ts
             .review-journal/catalogue/*/contract.json
             .review-journal/catalogue/*/manifest.json
@@ -144,17 +147,15 @@ jobs:
       - name: Controleer kandidaten onafhankelijk van de Builder
         shell: bash
         env:
-          EAI_WORKER_ISSUER: ${{ vars.EAI_WORKER_ISSUER }}
-          WORKER_VERIFY_PEM: ${{ secrets.EAI_WORKER_VERIFY_PEM }}
+          EAI_WORKER_ISSUER: eaiwork-repo-review
+          VERIFY_KEY: ${{ needs.public-pilot.outputs.verify_key }}
         run: |
           set -euo pipefail
-          test -n "$EAI_WORKER_ISSUER"
-          test -n "$WORKER_VERIFY_PEM"
+          test -n "$VERIFY_KEY"
           umask 077
           key="$(mktemp)"
           trap 'rm -f -- "$key"' EXIT
-          printf '%s\n' "$WORKER_VERIFY_PEM" > "$key"
-          unset WORKER_VERIFY_PEM
+          printf '%s' "$VERIFY_KEY" | base64 -d > "$key"
           node packages/cli/src/eai.ts catalog-review .review-journal/catalogue "$EAI_WORKER_ISSUER" "$key" > independent-review.json
           {
             echo '## Aparte workercontrole'
