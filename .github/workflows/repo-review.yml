@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   public-pilot:
-    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/trial/keys'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -130,7 +130,7 @@ jobs:
 
   review-catalogue:
     needs: public-pilot
-    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    if: github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/trial/keys'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

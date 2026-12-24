@@ -8,17 +8,17 @@ const ARTIFACT="repo-review-journal";
 type RunContext={repository:string;ref:string;runNumber:number;runAttempt:number};
 
 export function priorRun(runs:unknown,context:RunContext):number|null{
-  if(context.repository.toLowerCase()!==REPOSITORY.toLowerCase()||context.ref!=="refs/heads/main"||
+  if(context.repository.toLowerCase()!==REPOSITORY.toLowerCase()||context.ref!=="refs/heads/trial/keys"||
      !Number.isSafeInteger(context.runNumber)||context.runNumber<1||context.runAttempt!==1||
      !Array.isArray(runs)||runs.length>100)throw new Error("invalid checkpoint context");
   const eligible=runs.filter((r)=>r&&Number.isSafeInteger(r.id)&&r.id>0&&
     Number.isSafeInteger(r.run_number)&&r.run_number>0&&r.run_number<context.runNumber&&
-    r.head_branch==="main"&&typeof r.head_repository?.full_name==="string"&&
+    r.head_branch==="trial/keys"&&typeof r.head_repository?.full_name==="string"&&
     r.head_repository.full_name.toLowerCase()===REPOSITORY.toLowerCase()&&
     ["schedule","workflow_dispatch"].includes(r.event)&&r.status==="completed"&&r.conclusion==="success");
   eligible.sort((a,b)=>b.run_number-a.run_number);
   if(eligible.length)return eligible[0].id;
-  if(context.runNumber===1)return null;
+  return null;
   throw new Error("previous successful journal checkpoint was not found");
 }
 
@@ -68,9 +68,9 @@ async function main(){
     if(!r.ok)throw new Error("GitHub checkpoint metadata unavailable ("+r.status+")");
     return r.json();
   };
-  if(context.repository.toLowerCase()!==REPOSITORY.toLowerCase()||context.ref!=="refs/heads/main"||
+  if(context.repository.toLowerCase()!==REPOSITORY.toLowerCase()||context.ref!=="refs/heads/trial/keys"||
      context.runAttempt!==1)throw new Error("checkpoint lookup only runs on original default-branch runs");
-  const {workflow_runs:runs,total_count:total}=await get("workflows/"+WORKFLOW+"/runs?branch=main&per_page=100");
+  const {workflow_runs:runs,total_count:total}=await get("workflows/"+WORKFLOW+"/runs?branch=trial/keys&per_page=100");
   let run:number|null;
   try { run=priorRun(runs,context); }
   catch(error) {
