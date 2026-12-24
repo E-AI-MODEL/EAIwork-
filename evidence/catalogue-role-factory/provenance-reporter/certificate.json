@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "f79304dd8d336caba2ef03c4ec44540dfeb693398a0b321a8fac2ec6670b7edb",
+    "subject": {
+      "workerId": "provenance-reporter",
+      "version": "0.1.0",
+      "sourceSha256": "8689b1a5aca9578534139ff9126789f7ca429f44ab7036d8828e131fe38d379f",
+      "contractSha256": "a057e96b6e0d9f6975584d16faa24f7cf6f692699fa1d1d408513acf6932c00c",
+      "suite": "catalogue-provenance-reporter-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "XyW1jA8OnS5YgVfKp4zc8WXZaH3JyBeATIPcf+6eLLJPWjUXuxkGUXJvzOk+AzRQXy5cR+rZ1vGoec7yiWSWAw=="
+}
