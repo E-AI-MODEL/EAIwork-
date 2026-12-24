@@ -70,6 +70,7 @@ jobs:
           previous_key=()
           if [[ -d .review-journal/catalogue ]]; then previous_key=(.review-journal/catalogue/round-key.pem); test -f "${previous_key[0]}"; fi
           node packages/cli/src/eai.ts catalog-reconcile .review-journal/catalogue "$keys/catalogue-next" "${previous_key[@]}" > catalogue-result.json
+          echo "PROOF $(tr -d '\n ' < catalogue-result.json) key $(sha256sum "$keys/verify.pem" | cut -c1-12) previous $(sha256sum "${previous_key[@]:-/dev/null}" | cut -c1-12)"
           if [[ -d .review-journal/catalogue ]]; then mv .review-journal/catalogue "$keys/previous-catalogue"; fi
           mv "$keys/catalogue-next" .review-journal/catalogue
           cp "$keys/verify.pem" .review-journal/catalogue/round-key.pem
