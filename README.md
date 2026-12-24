@@ -44,7 +44,7 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Factory work by factory workers | Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt. | [Code](packages/operations/src/factory-round.ts) · [Tests](tests/factory-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 3 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 5 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
 **Autonomously built packages stored in this checkout:** [contradiction-reviewer](generated/workers/contradiction-reviewer/), [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights outside the factory's own isolated rounds. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
 
@@ -168,9 +168,11 @@ flowchart TB
 | [risk-planner](evidence/catalogue-role-factory/risk-planner/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
 | [contradiction-reviewer](generated/workers/contradiction-reviewer/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [dependency-mapper](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [phase-planner](evidence/catalogue-role-factory/phase-planner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [source-deduplicator](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [source-versioner](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [statistics-analyzer](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [task-decomposer](evidence/catalogue-role-factory/task-decomposer/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 
 **Recorded factory rounds:** 6. Latest: run 51467447918-1, chose goal-reviewer, contradiction-reviewer.
 
@@ -292,8 +294,8 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 | Phase | Catalogue role | Task type | Status here |
 | --- | --- | --- | --- |
 | Planning | Mission planner | `mission-plan` | [Component](packages/operations/src/planner.ts) |
-| Planning | Phase planner | `phase-plan` | Reviewed recipe, no package |
-| Planning | Task decomposer | `task-decompose` | Reviewed recipe, no package |
+| Planning | Phase planner | `phase-plan` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/phase-planner/worker.ts) |
+| Planning | Task decomposer | `task-decompose` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/task-decomposer/worker.ts) |
 | Planning | Dependency mapper | `dependency-map` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) |
 | Planning | Resource planner | `capacity-plan` | [Used by the factory](evidence/catalogue-role-factory/resource-planner/worker.ts) |
 | Planning | Risk planner | `risk-plan` | [Used by the factory](evidence/catalogue-role-factory/risk-planner/worker.ts) |
