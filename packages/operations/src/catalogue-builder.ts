@@ -1,6 +1,6 @@
 /** Compile only reviewed, deterministic catalogue recipes. No model or user code is executed. */
 import {deepStrictEqual,throws} from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {createHash,type KeyObject} from "node:crypto";
 import {copyFile,mkdir,mkdtemp,readdir,readFile,rm,writeFile,lstat} from "node:fs/promises";
 import {constants} from "node:fs";
 import {dirname,join,resolve} from "node:path";
@@ -224,7 +224,9 @@ async function regularRead(path:string,max:number){
 }
 
 /** Restore known candidates without accepting changed bytes or enabling a worker. */
-export async function reconcileCatalogueWorkers(previous:string,next:string,issuer:WorkerIssuer){
+/** `previousKey`: the public key of the round before, when every round signs with a key of its own.
+ * Healthy packages are then checked with that key and signed again; the reviewed recipe still decides. */
+export async function reconcileCatalogueWorkers(previous:string,next:string,issuer:WorkerIssuer,previousKey?:KeyObject){
   if(!issuer)throw new Error("catalogue recovery requires a trusted issuer");
   const source=resolve(previous), target=resolve(next);
   if(source===target)throw new Error("recovery requires a new output directory");
@@ -262,11 +264,11 @@ export async function reconcileCatalogueWorkers(previous:string,next:string,issu
       try{
         if(!present.isDirectory()||JSON.stringify((await readdir(from)).sort())!==JSON.stringify([...packageNames].sort()))
           throw new Error("unexpected package files");
-        for(const name of packageNames){
+        for(const name of packageNames.filter(n=>!previousKey||n!=="certificate.json")){
           const bytes=await regularRead(join(from,name),65536);
           if(!bytes.equals(await regularRead(join(expected,name),65536)))throw new Error("candidate differs from tested recipe");
         }
-        await verifyWorkerBundle(from,issuer.id,issuer.publicKey);
+        await verifyWorkerBundle(from,issuer.id,previousKey??issuer.publicKey);
       }catch{
         rows.push({role,status:"held",reason:"package-drift"});
         holds.add(role);

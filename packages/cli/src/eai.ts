@@ -103,10 +103,10 @@ if (cmd === "lint-pack") {
   }
 } else if (cmd==="catalog-review" && args.length===3) {
   console.log(JSON.stringify(await reviewCatalogueCheckpoint(args[0],args[1],createPublicKey(readFileSync(args[2]))),null,2));
-} else if (cmd==="catalog-reconcile" && args.length===2) {
+} else if (cmd==="catalog-reconcile" && (args.length===2||args.length===3)) {
   const issuer=await workerIssuerFromEnvironment(process.env);
   if(!issuer)throw new Error("catalogue recovery requires a trusted issuer");
-  console.log(JSON.stringify(await reconcileCatalogueWorkers(args[0],args[1],issuer),null,2));
+  console.log(JSON.stringify(await reconcileCatalogueWorkers(args[0],args[1],issuer,args[2]?createPublicKey(readFileSync(args[2])):undefined),null,2));
 } else if (cmd==="catalog-build" && args.length===2) {
   console.log(JSON.stringify(await buildCatalogueWorker(args[0],args[1],await workerIssuerFromEnvironment(process.env)),null,2));
 } else if (cmd==="build-worker" && args.length===2) {

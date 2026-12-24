@@ -63,6 +63,27 @@ test("recovery rebuilds a missing package, retains healthy work and remembers dr
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
+test("every round may use its own key: healthy packages are signed again, anything else is held",async()=>{
+  const {reviewCatalogueCheckpoint}=await import("../packages/operations/src/catalogue-reviewer.ts");
+  const root=await mkdtemp(join(tmpdir(),"eai-catalogue-keys-")),at=(n:number)=>join(root,String(n));
+  const keys=[1,2,3,4].map(()=>({id:"round-keys",...generateKeyPairSync("ed25519")}));
+  try{
+    await reconcileCatalogueWorkers(join(root,"missing"),at(1),keys[0]);
+    const b=await reconcileCatalogueWorkers(at(1),at(2),keys[1],keys[0].publicKey);
+    assert.ok(b.rows.every(r=>r.status==="verified"||r.status==="built"));
+    // The new round vouches with its own key only.
+    await reviewCatalogueCheckpoint(at(2),"round-keys",keys[1].publicKey);
+    await assert.rejects(reviewCatalogueCheckpoint(at(2),"round-keys",keys[0].publicKey),/rejected candidate certificate/);
+    // A package signed by some other key, and one with changed code, are held.
+    await rm(join(at(2),"dependency-mapper"),{recursive:true});await buildCatalogueWorker("dependency-mapper",join(at(2),"dependency-mapper"),keys[3]);
+    await writeFile(join(at(2),"statistics-analyzer","worker.ts"),"throw new Error('drift');");
+    const c=await reconcileCatalogueWorkers(at(2),at(3),keys[2],keys[1].publicKey);
+    assert.deepEqual(c.rows.filter(r=>r.status==="held").map(r=>r.role),["dependency-mapper","statistics-analyzer"]);
+    // Without the previous key nothing old is trusted.
+    const d=await reconcileCatalogueWorkers(at(3),at(4),keys[3]);assert.ok(d.rows.every(r=>r.status==="held"));
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
 test("independent reviewer accepts exact packages with public key only and rejects altered test claims",async()=>{
   const {reviewCatalogueCheckpoint}=await import("../packages/operations/src/catalogue-reviewer.ts");
   const root=await mkdtemp(join(tmpdir(),"eai-independent-catalogue-"));

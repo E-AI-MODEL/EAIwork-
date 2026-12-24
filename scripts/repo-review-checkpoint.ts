@@ -29,13 +29,13 @@ export function checkpointAvailable(artifacts:unknown):boolean{
     artifacts.filter(x=>x?.name===ARTIFACT).length===1;
 }
 
-// A deliberately narrow recovery for the first scheduled attempt that never ran.
+// A deliberately narrow start for a workflow that never finished: the complete history must be failures without a journal.
 const INITIAL_FAILURE=50793545827;
 
 export function initialBootstrapCandidates(runs:unknown,context:RunContext,event:string,total:unknown):number[]{
-  if(event!=="workflow_dispatch"||context.runAttempt!==1||context.runNumber<2||
-     !Array.isArray(runs)||total!==runs.length||runs.length>10)
-    throw new Error("initial bootstrap requires a complete, small history and a manual main run");
+  if(!["schedule","workflow_dispatch"].includes(event)||context.runAttempt!==1||context.runNumber<2||
+     !Array.isArray(runs)||total!==runs.length||runs.length>100)
+    throw new Error("initial bootstrap requires a complete history and an original main run");
   const previous=runs.filter(r=>r?.run_number<context.runNumber);
   if(previous.length!==context.runNumber-1||
      new Set(previous.map(r=>r.run_number)).size!==previous.length||

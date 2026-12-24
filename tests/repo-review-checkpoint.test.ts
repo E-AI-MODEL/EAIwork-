@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
 import {priorRun,checkpointAvailable,initialBootstrapCandidates,journalAbsent} from "../scripts/repo-review-checkpoint.ts";
 
 const context={repository:"E-AI-MODEL/EAIwork-",ref:"refs/heads/main",runNumber:7,runAttempt:1};
@@ -39,8 +39,7 @@ test("scheduled pilot is main-only, reads GitHub and brings forward only the ope
   assert.match(y,/persist-credentials: false/);
   assert.doesNotMatch(y,/pull_request_target|write:|git push/);
   assert.match(y,/EAI_REQUIRE_WORKER_CERTIFICATE: '1'/);
-  assert.deepEqual([...y.matchAll(/secrets\.([A-Z_]+)/g)].map(m=>m[1]),["EAI_WORKER_SIGN_PEM","EAI_WORKER_VERIFY_PEM","EAI_WORKER_VERIFY_PEM"]);
-  assert.match(y,/Nothing was run or activated/);
+  assert.match(y,/openssl genpkey -algorithm ED25519 -out "\$keys\/sign\.pem"/);
   const uses=y.split("\n").filter(l=>l.includes("uses:"));
   assert.equal(uses.length,8);
   assert.ok(uses.every(l=>/@[0-9a-f]{40}(?:\s|$)/.test(l)));
@@ -52,22 +51,31 @@ test("the separate catalogue review job does not get the Builder private key",()
   assert.ok(verifier);
   assert.match(verifier,/needs: public-pilot/);
   assert.match(verifier,/catalog-review/);
-  assert.doesNotMatch(verifier,/SIGN_PEM|SIGN_KEY/);
+  assert.doesNotMatch(verifier,/sign\.pem|SIGN_KEY|round-key/);
+  // The key comes from the job that made it, never from the files under review.
+  assert.match(verifier,/VERIFY_KEY: \$\{\{ needs\.public-pilot\.outputs\.verify_key \}\}/);
+  assert.doesNotMatch(y.split("uses: actions/upload-artifact").slice(1).join(),/sign\.pem/);
 });
 
-test("initial recovery only accepts manual main dispatch with a complete failed history",()=>{
+test("no workflow waits for a key that a person has to store",()=>{
+  const dir=new URL("../.github/workflows/",import.meta.url);
+  for(const f of readdirSync(dir))assert.doesNotMatch(readFileSync(new URL(f,dir),"utf8"),/\bsecrets(\.|\[|: *inherit)(?!GITHUB_TOKEN)/,f);
+});
+
+test("the first start needs a complete failed history, not a person",()=>{
   const retry={...context,runNumber:3};
   const first=run(50793545827,1,{conclusion:"failure"});
   const second=run(999,2,{conclusion:"failure"});
   const current=run(1000,3,{status:"in_progress",conclusion:null,event:"workflow_dispatch"});
   const rows=[current,second,first];
   assert.deepEqual(initialBootstrapCandidates(rows,retry,"workflow_dispatch",3),[999,50793545827]);
-  assert.throws(()=>initialBootstrapCandidates(rows,retry,"schedule",3),/manual/);
+  assert.deepEqual(initialBootstrapCandidates(rows,retry,"schedule",3),[999,50793545827]);
+  assert.throws(()=>initialBootstrapCandidates(rows,retry,"pull_request",3),/original main run/);
   assert.throws(()=>initialBootstrapCandidates(rows,retry,"workflow_dispatch",4),/complete/);
   assert.throws(()=>initialBootstrapCandidates([current,second],retry,"workflow_dispatch",2),/refused/);
   assert.throws(()=>initialBootstrapCandidates([current,{...second,conclusion:"success"},first],retry,"workflow_dispatch",3),/refused/);
   assert.throws(()=>initialBootstrapCandidates([current,{...second,head_repository:{full_name:"Someone/Copy"}},first],retry,"workflow_dispatch",3),/refused/);
-  assert.throws(()=>initialBootstrapCandidates(rows,{...retry,runAttempt:2},"workflow_dispatch",3),/manual/);
+  assert.throws(()=>initialBootstrapCandidates(rows,{...retry,runAttempt:2},"workflow_dispatch",3),/original main run/);
   assert.equal(journalAbsent([],0),true);
   assert.equal(journalAbsent([],1),false);
   assert.equal(journalAbsent([{name:"repo-review-journal",expired:true}],1),false);
