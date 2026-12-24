@@ -1,0 +1,12 @@
+{
+  "role": "provenance-reporter",
+  "version": "0.1.0",
+  "sourceSha256": "8689b1a5aca9578534139ff9126789f7ca429f44ab7036d8828e131fe38d379f",
+  "suite": "catalogue-provenance-reporter-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}
