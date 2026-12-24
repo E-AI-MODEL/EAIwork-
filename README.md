@@ -348,7 +348,7 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 | Integration | Consistency checker | `consistency-check` | [Used by the factory](evidence/catalogue-role-factory/consistency-checker/worker.ts) |
 | Integration | Provenance reporter | `provenance-report` | Reviewed recipe, no package |
 | Integration | Delivery check | `delivery-check` | [Used by the factory](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) |
-| Integration | Handoff writer | `handoff-write` | Design only |
+| Integration | Handoff writer | `handoff-write` | Contract written, not built yet |
 
 </details>
 

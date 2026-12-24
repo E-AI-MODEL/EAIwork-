@@ -32,6 +32,10 @@ const seeds:Seed[]=[
   {role:"schema-check",taskKind:"schema-check",purpose:"Compare the actual kind of each field with the expected kind. wrong lists the names of fields where they differ, in input order. valid is true when wrong is empty",
     input:row({fields:list(row({name:id,expected:{type:"enum",values:["text","number","list"]},actual:{type:"enum",values:["text","number","list","missing"]}}))}),output:row({wrong:list(id),valid:{type:"boolean"}}),
     examples:[[{fields:[{name:"b",expected:"text",actual:"number"},{name:"a",expected:"list",actual:"missing"}]},{wrong:["b","a"],valid:false}],[{fields:[{name:"a",expected:"text",actual:"text"}]},{wrong:[],valid:true}],[{fields:[]},{wrong:[],valid:true}]]},
+  {role:"handoff-writer",taskKind:"handoff-write",purpose:"Sort every open change into exactly one list of ids, in input order. hold: changes that are not allowed. close: allowed changes with nothing missing. land: allowed changes with one or more missing",
+    input:row({changes:list(row({id,allowed:{type:"boolean"},missing:count}))}),output:row({land:list(id),close:list(id),hold:list(id)}),
+    examples:[[{changes:[{id:"c",allowed:true,missing:2},{id:"a",allowed:true,missing:0},{id:"b",allowed:false,missing:3}]},{land:["c"],close:["a"],hold:["b"]}],[{changes:[]},{land:[],close:[],hold:[]}],
+      [{changes:[{id:"b",allowed:false,missing:0},{id:"a",allowed:false,missing:1}]},{land:[],close:[],hold:["b","a"]}],[{changes:[{id:"z",allowed:true,missing:1},{id:"y",allowed:true,missing:4}]},{land:["z","y"],close:[],hold:[]}]]},
 ];
 /** Parsed by the same strict rules as a model's contract; being written by a person earns no exception. */
 export const seedContracts=():BuildContract[]=>seeds.map(s=>parseBuildContract(JSON.stringify({input:s.input,output:s.output,

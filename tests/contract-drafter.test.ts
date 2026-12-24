@@ -57,7 +57,7 @@ const reference:Record<string,(i:any)=>unknown>={
 };
 test("seed contracts are real open roles with correct examples and no permissions",()=>{
   const seeds=seedContracts(),open=new Set(autonomousAssignments().map(a=>a.role));
-  assert.equal(seeds.length,6);
+  assert.equal(seeds.length,7);
   for(const c of seeds){
     assert.ok(open.has(c.role),c.role);assert.deepEqual(c.requestedPermissions,[]);
     for(const e of c.examples)assert.equal(canonical(reference[c.role](e.input)),canonical(e.output),c.role);

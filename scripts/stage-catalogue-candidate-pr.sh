@@ -60,5 +60,5 @@ if [[ "$(jq length <<< "$existing")" != 0 ]]; then
   exit 0
 fi
 # If repository policy denies PR creation, fail visibly. Never broaden permissions.
-gh pr create --repo "$repo" --base main --head "$branch" --draft --title "Archive verified catalogue candidates from run $RUN_ID" --body "Adds exact reviewed fixture packages from scheduled run $RUN_ID. No production trust or activation. Human review and merge required." | tee -a "$GITHUB_STEP_SUMMARY"
+gh pr create --repo "$repo" --base main --head "$branch" --draft --title "Archive verified catalogue candidates from run $RUN_ID" --body "Adds exact reviewed fixture packages from scheduled run $RUN_ID. No production trust or activation. The autonomous builder takes over these packages after its own review and tests, and then closes this pull request (proposal 0006). Nobody has to merge it." | tee -a "$GITHUB_STEP_SUMMARY"
 receipt staged "$branch" "$tree" "$candidate_commit" "$roles"

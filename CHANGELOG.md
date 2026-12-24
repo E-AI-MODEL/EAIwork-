@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **Een worker beheert de open wijzigingen van de fabriek.** `handoff-writer` bepaalt elke ronde wat landt, wat dicht kan en wat voor een mens is. Goedgekeurde cataloguspakketten gaan mee met de dagelijkse promotie; de README kan niet meer botsen. Zie voorstel 0006.
 - **Een ronde start zelf de volgende.** GitHub sloeg geplande rondes over, waardoor de fabriek stilviel. Hoogstens één keer per uur en nooit twee ketens naast elkaar. Zie voorstel 0005.
 - **De bouwer krijgt grotere modellen en betere feedback.** Schrijver en tester zijn groter, en horen bij een herkansing welk veld fout was, met hun eigen vorige code erbij. In een meting met tien opdrachten slaagden 26 van 30 bouwen, tegen ongeveer een derde eerder. Zie voorstel 0004.
 - **De codeschrijver krijgt geen kennisnotities meer.** Een notitie die niet bij de opdracht paste, liet een bouw vijf van de vijf keer mislukken. De notities worden nog wel opgezocht en vastgelegd.

@@ -70,11 +70,13 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       previous: ${{ steps.previous.outputs.run }}
       worker_head: ${{ steps.plan.outputs.worker_head }}
       started: ${{ steps.clock.outputs.started }}
+      close: ${{ steps.plan.outputs.close }}
     steps:
       - id: clock
         run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
@@ -102,6 +104,12 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ steps.previous.outputs.run }}
           path: ${{ runner.temp }}/previous
+      - name: Establish the facts about open changes
+        # Without them the round goes on and leaves every change alone. It says so.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/factory-changes.ts facts "$RUNNER_TEMP/changes.json"
       - name: Let the factory's own workers plan the round
         id: plan
         env:
@@ -111,7 +119,7 @@ jobs:
           bash scripts/autonomy-publish.sh open "$RUNNER_TEMP/workers"
           echo "worker_head=$(git -C "$RUNNER_TEMP/workers" rev-parse -q --verify HEAD || true)" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/previous"
-          node scripts/factory-round.ts plan "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/plan"
+          node scripts/factory-round.ts plan "$RUNNER_TEMP/workers" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/plan" "$RUNNER_TEMP/changes.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: factory-plan
@@ -296,7 +304,32 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/autonomy-publish.sh store "$RUNNER_TEMP/workers"
-          bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers"
+          bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds/factory-plan/plan.json"
+  close:
+    needs: [plan, round]
+    if: >-
+      vars.AUTONOMY_ENABLED == 'true' && needs.plan.outputs.close == 'true' &&
+      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # May comment on and close pull requests, cannot write code. The script touches the factory's own ones only.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: factory-plan
+          path: ${{ runner.temp }}/plan
+      - name: Close changes whose packages are already on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/factory-changes.ts close "$RUNNER_TEMP/plan/plan.json"
   next:
     needs: [plan, round]
     # GitHub skips many scheduled runs, so a round on main also starts the next one. A failed round may too.

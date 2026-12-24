@@ -39,6 +39,7 @@ const failed=(role:string,...caseAttempts:string[]):Observed=>build(role,{},{out
 const history=[failed("goal-reviewer","run:load","wrong-answer:2-of-4:wrong-value-2","wrong-answer:2-of-4:wrong-value-2"),
   failed("contradiction-reviewer","wrong-answer:4-of-4:wrong-shape-4","wrong-answer:1-of-4:wrong-value-1","wrong-answer:3-of-4:wrong-value-3"),
   failed("requirements-analyst","wrong-answer:1-of-4:wrong-value-1","wrong-answer:1-of-4:wrong-value-1","wrong-answer:1-of-4:wrong-value-1")];
+const openSeeds=history;
 const plan=async(extra:object={})=>planRound({workers:await workers(),ledger:await ledger(),previous:history,backlog:[],run:"7-1",at,runner:direct,...extra});
 const check=async(builds:Observed[],planned:string[],extra:object={})=>checkRound({workers:await workers(),planned,deferred:[],previous:[],builds,run:"7-1",at,runner:direct,...extra});
 const by=(r:{receipts:{task:string}[]},task:string)=>r.receipts.find(x=>x.task===task) as any;
@@ -51,7 +52,7 @@ test("every worker is resolved to exact bytes, version, contract and the record 
 test("a worker built in an earlier round changes what the next round builds",async()=>{
   const p=await plan();
   assert.equal(p.mission.status,"complete");assert.equal(by(p.mission,"measure-progress").worker,"phase-integrator");assert.equal(by(p.mission,"measure-progress").origin,"generated");
-  assert.deepEqual(p.decisions.selected,["contradiction-reviewer","requirements-analyst"]);assert.deepEqual(p.decisions.deferred,["goal-reviewer"]);
+  assert.deepEqual(p.decisions.selected,["contradiction-reviewer","requirements-analyst"]);assert.deepEqual(p.decisions.deferred,["goal-reviewer","handoff-writer"]);
   // Same facts, same code, without that worker: another choice and a recorded gap.
   const w=await workers(),none=await plan({workers:{...w,ready:w.ready.filter(x=>x.id!=="phase-integrator")}});
   assert.deepEqual(none.decisions.selected,["contradiction-reviewer","goal-reviewer"]);assert.deepEqual(none.decisions.selected,p.decisions.withoutProgress);
@@ -78,7 +79,7 @@ test("a wrong or missing answer stops the tasks that depend on it",async()=>{
   await assert.rejects(plan({runner:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);
 });
 test("a waiting role keeps its measured progress and gets its turn",async()=>{
-  let backlog:any=[],previous=history;const chosen:string[][]=[];
+  const history=[...openSeeds,failed("handoff-writer","wrong-answer:3-of-4:wrong-value-3")];let backlog:any=[],previous=history;const chosen:string[][]=[];
   // No build ever succeeds here. The previous builds are gone after the first round, as they would be once artifacts expire.
   for(let i=1;i<=6;i++){
     const p=await plan({backlog,previous});chosen.push(p.decisions.selected);

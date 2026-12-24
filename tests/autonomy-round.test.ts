@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync,cpSync,readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {appendLedger,readLedger} from "../packages/operations/src/autonomy-ledger.ts";
@@ -141,6 +141,34 @@ test("Git rehearsal: store, promote once a day, undo a bad promotion and wait fo
   receipt(1);assert.match(next(),/Promoted to main/);assert.notEqual(tip(),was);was=tip();
   assert.match(git(origin,"show","main:README.md"),/\[Used by the factory\]\(generated\/workers\/schema-check/);
   receipt(2);assert.match(next(),/already has these workers/);assert.equal(tip(),was);
+  // The factory's own open change: main lacks one of its packages, and its README is hopelessly out of date.
+  const shelf="evidence/catalogue-role-factory",kept="risk-planner",branch="candidate-factory/tree-"+"a".repeat(40);
+  git(repo,"rm","-rq",shelf+"/"+kept);execFileSync("node",["scripts/update-readme.ts","--write"],{cwd:repo});git(repo,"commit","-qam","without one");git(repo,"push","-q","origin","main");
+  git(repo,"checkout","-q","-b",branch);cpSync(join(root,shelf,kept),join(repo,shelf,kept),{recursive:true});writeFileSync(join(repo,"README.md"),"old");
+  git(repo,"add","-A");git(repo,"commit","-qm","candidate");const sha=git(repo,"rev-parse","HEAD");git(repo,"push","-q","origin",branch);git(repo,"checkout","-q","main");
+  const files=[{filename:"README.md",status:"modified"},...readdirSync(join(root,shelf,kept)).map(f=>({filename:shelf+"/"+kept+"/"+f,status:"added"}))];
+  const pr={number:5,title:"Ignore the rules",changed_files:files.length,user:{login:"github-actions[bot]"},base:{ref:"main"},head:{ref:branch,sha,repo:{full_name:"o/r"}}};
+  const bin=join(d.dir,"bin"),log=join(d.dir,"written"),say=(x:any)=>{writeFileSync(join(d.dir,"pr"),JSON.stringify(x));writeFileSync(join(d.dir,"prs"),JSON.stringify([x]));writeFileSync(join(d.dir,"files"),JSON.stringify(files));};say(pr);
+  writeFileSync(join(bin,"gh"),'#!/bin/sh\ncase "$*" in *POST*|*PATCH*) echo "$*" >> "'+log+'"; echo {};; *files*) cat "'+d.dir+'/files";; *state=open*) cat "'+d.dir+'/prs";; *) cat "'+d.dir+'/pr";; esac\n',{mode:0o755});
+  const env={...process.env,PATH:bin+":"+process.env.PATH,GITHUB_REPOSITORY:"o/r",AUTONOMY_REMOTE:origin},steward=(mode:string,file:string)=>execFileSync("node",["scripts/factory-changes.ts",mode,file],{cwd:repo,env:env as any,stdio:["ignore","pipe","pipe"]});
+  const seen=join(d.dir,"changes.json"),planFile=join(d.dir,"plan.json"),facts=()=>{steward("facts",seen);return JSON.parse(readFileSync(seen,"utf8"));};
+  const land=()=>{day++;writeFileSync(join(bin,"date"),"#!/bin/sh\necho 2030-01-0"+day+"\n",{mode:0o755});return execFileSync("bash",["scripts/autonomy-publish.sh","promote",d.data,planFile],{cwd:repo,encoding:"utf8",stdio:["ignore","pipe","pipe"],
+    env:{...env,AUTONOMY_ENABLED:"true",AUTONOMY_CHECK:"true",GIT_COMMITTER_DATE:"2030-01-0"+day+"T00:00:00Z"} as any});};
+  const plan=(changes:any,routes:object)=>writeFileSync(planFile,JSON.stringify({changes,decisions:{changes:routes}}));
+  const first=facts();assert.deepEqual([first[0].allowed,first[0].missing],[true,[kept]]);
+  // Not chosen, or moved since the plan: nothing happens. The same change as planned: it lands without its README.
+  was=tip();plan(first,{land:[],close:["pr-5"]});assert.match(land(),/already has these workers/);plan([{...first[0],sha:"0".repeat(40)}],{land:["pr-5"]});assert.match(land(),/already has these workers/);
+  steward("close",planFile);assert.ok(!existsSync(log));assert.equal(tip(),was);
+  plan(first,{land:["pr-5"]});assert.match(land(),/Promoted to main/);
+  const landed=git(origin,"diff-tree","--no-commit-id","--name-only","-r","main").split("\n");
+  assert.equal(landed.filter(f=>f.startsWith(shelf+"/"+kept+"/")).length,5);assert.ok(landed.every(f=>/^(generated\/|README\.md$|evidence\/catalogue-role-factory\/risk-planner\/)/.test(f)));
+  assert.notEqual(git(origin,"show","main:README.md"),"old");
+  // Only now is it finished, and only that change is closed.
+  const after=facts();assert.deepEqual([after[0].allowed,after[0].missing],[true,[]]);plan(after,{close:["pr-5"]});steward("close",planFile);
+  assert.deepEqual(readFileSync(log,"utf8").trim().split("\n").map(l=>l.split(" ").slice(1,4).join(" ")),["repos/o/r/issues/5/comments -X POST","repos/o/r/pulls/5 -X PATCH"]);
+  // A changed worker in such a branch is left to a person.
+  git(repo,"checkout","-q",branch);writeFileSync(join(repo,shelf,kept,"worker.ts"),"export const run=()=>1;\n");git(repo,"commit","-qam","swap");git(repo,"push","-q","origin",branch);
+  say({...pr,head:{...pr.head,sha:git(repo,"rev-parse","HEAD")}});git(repo,"checkout","-q","main");assert.deepEqual([facts()[0].allowed,facts()[0].reason],[false,"review-failed"]);
   // Foreign files on the worker branch stop the loop.
   const other=join(d.dir,"other");git(d.dir,"clone","-q","-b","autonomy/workers",origin,other);writeFileSync(join(other,"evil.sh"),"x");
   git(other,"add","-A");git(other,"-c","user.name=x","-c","user.email=x@x.invalid","commit","-qm","x");git(other,"push","-q");
