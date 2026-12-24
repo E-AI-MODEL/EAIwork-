@@ -1,0 +1,25 @@
+{
+  "format": "eaiwork-autonomous-build-v1",
+  "role": "handoff-writer",
+  "contractSha256": "4430ca1cde4ebe24e98a263be626030bf3c1f01d41c3ec513c037c6f5e243abe",
+  "casesSha256": "4316cea563fa418beb98776d5737820685b02874c0af6390764fbbc30b15cea3",
+  "sourceSha256": "e7fe6570a25f786643871d0e7080438149bad039eae9fe5f968e6067adb971cb",
+  "writer": {
+    "name": "qwen2.5-coder:7b",
+    "digest": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364"
+  },
+  "tester": {
+    "name": "gemma3:12b",
+    "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3"
+  },
+  "caseAttempts": [
+    "passed"
+  ],
+  "codeAttempts": [
+    "passed"
+  ],
+  "outcome": "candidate-tested",
+  "reason": null,
+  "admitted": false,
+  "requestedPermissions": []
+}
