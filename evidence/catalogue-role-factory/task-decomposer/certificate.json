@@ -1,0 +1,17 @@
+{
+  "body": {
+    "kind": "eaiwork-worker-certificate-v1",
+    "issuer": "catalogue-role-fixtures",
+    "keyId": "6835b04aa6269eac37ff4b2c987bfbb741f119a48d571c982d4c606824e95603",
+    "subject": {
+      "workerId": "task-decomposer",
+      "version": "0.1.0",
+      "sourceSha256": "5e8943b849145a2dc09b4b2ea33ddc214e57efe74520eaa2a589a2ab03edcfff",
+      "contractSha256": "0955a45a9a5c99f9e14fe2c9af98939dfafaff8c0bbcd5538e2496cbf92be436",
+      "suite": "catalogue-task-decomposer-v1",
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "signature": "AstD4SUHCMce6US63ChDhipqdPUwjnBWMaEu/3q2NCnyj/tV6DunWPOCzW5rK/00IJGoP2KAKynRr2kUcv53Dw=="
+}

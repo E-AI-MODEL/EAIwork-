@@ -1,0 +1,12 @@
+{
+  "role": "task-decomposer",
+  "version": "0.1.0",
+  "sourceSha256": "5e8943b849145a2dc09b4b2ea33ddc214e57efe74520eaa2a589a2ab03edcfff",
+  "suite": "catalogue-task-decomposer-v1",
+  "tests": {
+    "passed": 4,
+    "total": 4
+  },
+  "status": "candidate-tested",
+  "requestedPermissions": []
+}
