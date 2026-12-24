@@ -1,12 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {cpSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from "node:fs";
+import {stripTypeScriptTypes} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {loadFactoryWorkers,schemaProblem} from "../packages/operations/src/factory-workers.ts";
 import {bundleHash,readBundles,runFactoryMission,type Bundle,type FactoryTask} from "../packages/operations/src/factory-execution.ts";
 import {checkRound,planRound,stagesOf,type Observed} from "../packages/operations/src/factory-round.ts";
+import {reviewedCatalogueMaterial} from "../packages/operations/src/catalogue-builder.ts";
 import {readLedger} from "../packages/operations/src/autonomy-ledger.ts";
 import {loadBundles,loadLedger,runRound,verifyStore} from "../packages/operations/src/autonomy-round.ts";
 import {contractSha256,canonical,sha256} from "../packages/operations/src/build-contract.ts";
@@ -105,7 +107,7 @@ test("only builds whose record is well formed and whose sources agree reach the 
   assert.equal(c.mission.status,"complete");assert.deepEqual(c.decisions.eligible,[roles[0]]);
   assert.deepEqual(c.decisions.backlog.map(({stages:_,...b})=>b),[{role:roles[1],waited:0,reason:"record-malformed"},{role:roles[2],waited:0,reason:"sources-disagree"}]);
   assert.equal(by(c.mission,"check-records").worker,"schema-check");assert.equal(by(c.mission,"write-backlog").worker,"result-integrator");
-  assert.deepEqual(c.mission.gaps.map(g=>g.taskKind),["provenance-report"]);
+  assert.deepEqual(c.mission.gaps.map(g=>g.taskKind),(await workers()).ready.some(x=>x.id==="provenance-reporter")?[]:["provenance-report"]);
   // Trials get the same checks and never become eligible.
   const trial={...build(roles[0]),role:"duration-totaller",mode:"calibration"},broken=structuredClone(trial);broken.files["worker.js"]="z";
   const t=await check([trial],[]as string[],{deferred:[roles[0]]});assert.equal(by(t.mission,"check-records").worker,"schema-check");assert.deepEqual([t.decisions.eligible,t.decisions.faultyTrials],[[],[]]);
@@ -121,6 +123,17 @@ test("a refused check admits nothing, and the backlog keeps every role",async()=
   }
   const none=await check([],roles,{deferred:["goal-reviewer"],previous:[{role:"goal-reviewer",reason:"deferred",waited:1}]});
   assert.deepEqual(none.decisions.backlog,[{role:"goal-reviewer",reason:"deferred",waited:2},{role:roles[0],waited:0,reason:"no-build"},{role:roles[1],waited:0,reason:"no-build"}]);
+});
+test("once the provenance package is there, an incomplete record is reported as missing and blocks nothing else",async()=>{
+  const w=await workers(),m=reviewedCatalogueMaterial("provenance-reporter"),c=m.contract as any;
+  // The reviewed recipe itself, so this holds before and after its package lands.
+  const staffed={rejected:[],ready:[...w.ready.filter(x=>x.id!=="provenance-reporter"),{...w.ready[0],id:"provenance-reporter",version:c.version,taskKinds:[...c.taskKinds],code:stripTypeScriptTypes(m.source),contract:c,
+    inputProblem:(v:unknown)=>schemaProblem(c.inputSchema,v),outputProblem:(v:unknown)=>schemaProblem(c.outputSchema,v)}]};
+  const good=build("goal-reviewer"),bad=build("contradiction-reviewer");bad.record!.sourceSha256=5 as any;const twin={...build("goal-reviewer"),mode:"catalogue"};
+  const r=await check([good,bad,twin],["goal-reviewer","contradiction-reviewer"],{workers:staffed});
+  assert.equal(r.mission.status,"complete");assert.deepEqual(r.mission.gaps,[]);assert.deepEqual(r.decisions.eligible,["goal-reviewer"]);
+  assert.deepEqual(by(r.mission,"report-provenance").outputs[0],{complete:false,missing:["contradiction-reviewer"],recorded:["goal-reviewer"]});
+  assert.equal((await check([],["goal-reviewer"],{workers:staffed})).mission.status,"complete");
 });
 test("changed bytes, contract or version never run",async t=>{
   const d=mkdtempSync(join(tmpdir(),"factory-"));t.after(()=>rmSync(d,{recursive:true,force:true}));cpSync(store,d,{recursive:true});

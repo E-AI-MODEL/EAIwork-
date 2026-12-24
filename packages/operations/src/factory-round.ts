@@ -112,6 +112,9 @@ export async function checkRound(o:Common&{planned:string[];deferred:string[];pr
     const late=(done.get("compare-delivery")?.[0] as any)?.missing??[];
     return [...o.deferred,...o.planned.filter(r=>late.includes(r))].map((role,i)=>({position:i+1,text:role}));
   };
+  // One record per role, complete ones only. What is absent here is what the task should report as missing.
+  const digest=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
+  const traced=()=>[...new Map(finished.map(b=>[b.role,{role:b.role,sourceSha256:b.record?.sourceSha256,inputSha256:b.record?.contractSha256,outputSha256:b.record?.casesSha256}])).values()].filter(r=>digest(r.sourceSha256)&&digest(r.inputSha256)&&digest(r.outputSha256));
   const tasks:FactoryTask[]=[
     ...(finished.length?[{id:"check-records",title:"Check the form of each build record",taskKind:"schema-check",dependsOn:[],inputs:()=>finished.map(b=>({fields:fields(b)})),check:"expected and actual kinds compared again",
       verify:(inputs:any[],outs:any[])=>inputs.every((x,i)=>{const wrong=x.fields.filter((f:any)=>f.expected!==f.actual).map((f:any)=>f.name);return same(outs[i],{wrong,valid:!wrong.length});})} satisfies FactoryTask,
@@ -124,7 +127,7 @@ export async function checkRound(o:Common&{planned:string[];deferred:string[];pr
       verify:([x]:any[],[out]:any[])=>out.parts===x.parts.length&&out.text===[...x.parts].sort((a:any,b:any)=>a.position-b.position).map((p:any)=>p.text).join(" ")},
     // No package for this yet, so it shows up as a real gap until one is stored.
     {id:"report-provenance",title:"Confirm that every step left a complete digest record",taskKind:"provenance-report",dependsOn:["write-backlog"],
-      inputs:()=>[{required:finished.map(b=>b.role),receipts:finished.map(b=>({role:b.role,sourceSha256:b.record?.sourceSha256,inputSha256:b.record?.contractSha256,outputSha256:b.record?.casesSha256}))}],check:"missing records recomputed",
+      inputs:()=>[{required:[...new Set(finished.map(b=>b.role))],receipts:traced()}],check:"missing records recomputed",
       verify:([x]:any[],[out]:any[])=>same([...out.missing].sort(),x.required.filter((r:string)=>!x.receipts.some((y:any)=>y.role===r)).sort())},
   ];
   const mission=await runFactoryMission({...o,id:"factory-check",title:"Check this build round",goal:"Let only complete and consistent builds reach the gate",tasks:o.planned.length||o.deferred.length?tasks:[]});
