@@ -33,8 +33,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Install Ollama
-        run: curl -fsSL https://ollama.com/install.sh | sh
+      - name: Install pinned Ollama build with checksum
+        run: |
+          set -euo pipefail
+          url="https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst"
+          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/ollama.tar.zst"
+          printf '%s  %s\n' '87bfafb2acbc89b2e6a1be0a9043de6aa75fb450696f86bc426e65fc448f788d' "$RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama-dist"
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-dist"
+          echo "$RUNNER_TEMP/ollama-dist/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ollama-dist/lib" >> "$GITHUB_ENV"
       - name: Start local model endpoint
         run: |
           ollama serve > /tmp/eai-ollama.log 2>&1 &

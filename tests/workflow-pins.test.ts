@@ -13,3 +13,7 @@ test("every action is pinned to a commit, and no commit is claimed by two differ
   }
   assert.ok(seen>50);
 });
+test("no workflow runs a script straight from the internet",()=>{
+  const dir=new URL("../.github/workflows/",import.meta.url);
+  for(const f of readdirSync(dir))assert.doesNotMatch(readFileSync(new URL(f,dir),"utf8"),/(curl|wget)[^\n]*\|\s*(sudo\s+)?(ba)?sh\b/,f);
+});
