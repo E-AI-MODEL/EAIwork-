@@ -1,0 +1,134 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "contradiction-reviewer",
+  "taskKind": "contradiction-review",
+  "purpose": "Find subjects that are given two or more different values. Report each such subject once, sorted by default string order, and the number of different subjects seen",
+  "input": {
+    "type": "object",
+    "properties": {
+      "statements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "subject": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "conflicting": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "subjects": {
+        "type": "integer",
+        "min": 0,
+        "max": 1000
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "statements": [
+          {
+            "subject": "b",
+            "value": "yes"
+          },
+          {
+            "subject": "b",
+            "value": "no"
+          },
+          {
+            "subject": "a",
+            "value": "yes"
+          }
+        ]
+      },
+      "output": {
+        "conflicting": [
+          "b"
+        ],
+        "subjects": 2
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "statements": [
+          {
+            "subject": "a",
+            "value": "yes"
+          },
+          {
+            "subject": "a",
+            "value": "yes"
+          }
+        ]
+      },
+      "output": {
+        "conflicting": [],
+        "subjects": 1
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "statements": []
+      },
+      "output": {
+        "conflicting": [],
+        "subjects": 0
+      }
+    },
+    {
+      "name": "example 4",
+      "input": {
+        "statements": [
+          {
+            "subject": "c",
+            "value": "x"
+          },
+          {
+            "subject": "a",
+            "value": "x"
+          },
+          {
+            "subject": "c",
+            "value": "y"
+          },
+          {
+            "subject": "a",
+            "value": "z"
+          }
+        ]
+      },
+      "output": {
+        "conflicting": [
+          "a",
+          "c"
+        ],
+        "subjects": 2
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}
