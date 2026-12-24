@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **Het overzicht van openstaande PR's werkt weer.** Een actie verwees naar de commit van een andere actie. Een test controleert nu alle vaste verwijzingen in de workflows.
 - **Geen sleutels meer om in te stellen.** `repo-review` maakt per ronde een eigen sleutelpaar en start zelf op. Een test houdt tegen dat een workflow weer op een bewaarde sleutel wacht. Zie voorstel 0007.
 - **Een worker beheert de open wijzigingen van de fabriek.** `handoff-writer` bepaalt elke ronde wat landt, wat dicht kan en wat voor een mens is. Goedgekeurde cataloguspakketten gaan mee met de dagelijkse promotie; de README kan niet meer botsen. Zie voorstel 0006.
 - **Een ronde start zelf de volgende.** GitHub sloeg geplande rondes over, waardoor de fabriek stilviel. Hoogstens één keer per uur en nooit twee ketens naast elkaar. Zie voorstel 0005.
