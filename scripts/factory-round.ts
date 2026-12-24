@@ -1,5 +1,5 @@
 /**
- * plan DATA PREVIOUS OUT | check DATA PREVIOUS BUILDS OUT
+ * plan DATA PREVIOUS OUT [CHANGES] | check DATA PREVIOUS BUILDS OUT
  * Reads the worker branch and build artifacts as data. Writes results to OUT, never to Git.
  */
 import {execFileSync} from "node:child_process";
@@ -12,6 +12,7 @@ import {readLedger} from "../packages/operations/src/autonomy-ledger.ts";
 import {bundleHash,readBundles,type Bundle} from "../packages/operations/src/factory-execution.ts";
 import {readRegular} from "../packages/operations/src/regular-file.ts";
 import {loadFactoryWorkers} from "../packages/operations/src/factory-workers.ts";
+import {routeChanges,type Change} from "../packages/operations/src/factory-changes.ts";
 import {checkRound,gapAssignments,planRound,type Observed} from "../packages/operations/src/factory-round.ts";
 
 const [mode,data,previous,third,fourth]=process.argv.slice(2),env=process.env,root=fileURLToPath(new URL("..",import.meta.url));
@@ -50,26 +51,29 @@ await mkdir(out,{recursive:true});
 const texts=await history(),past=readBundles(texts),workers=await loadFactoryWorkers(root,data),backlog=(past.at(-1)?.decisions.backlog??[]) as any;
 if(mode==="plan"){
   const seen=await observed(previous),p=await planRound({workers,ledger:readLedger(await loadLedger(data)),previous:seen,backlog,run,at});
-  const {outputs:_,...mission}=p.mission,{stages:_s,...shown}=p.decisions;
-  await writeFile(join(out,"plan.json"),JSON.stringify({run,at,mission,decisions:{...p.decisions,previousRun:env.PREVIOUS_RUN||null,previousBuilds:seen.map(s=>s.role)},backlog}));
-  if(env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,"matrix="+JSON.stringify({include:p.jobs})+"\n");
+  // Open changes have their own mission: trouble there does not stop the builds, and the other way round.
+  const text=fourth?await small(fourth):undefined,changes:Change[]|null=text?JSON.parse(text):null,c=await routeChanges({changes:changes??[],workers,run,at});
+  const {outputs:_c,...changeMission}=c.mission,{outputs:_,...mission}=p.mission,{stages:_s,...shown}=p.decisions;
+  await writeFile(join(out,"plan.json"),JSON.stringify({run,at,mission,changeMission,changes:changes??[],decisions:{...p.decisions,changes:{...c.decisions,known:changes!==null},previousRun:env.PREVIOUS_RUN||null,previousBuilds:seen.map(s=>s.role)},backlog}));
+  if(env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,"matrix="+JSON.stringify({include:p.jobs})+"\nclose="+(c.decisions.close.length>0)+"\n");
   say("Factory plan",{status:mission.status,used:used(mission.receipts),...shown,rejected:workers.rejected});
+  say("Open changes",{status:changeMission.status,known:changes!==null,used:used(changeMission.receipts),...c.decisions});
 }else{
   const plan=JSON.parse((await small(join(third,"factory-plan","plan.json")))??"null");
   // A rerun of only this job keeps the plan of the first attempt. The chain refuses to store one round twice.
   if(!plan||!String(plan.run).startsWith((env.GITHUB_RUN_ID??"1")+"-"))throw new Error("no plan from this round");
   const run=plan.run as string;
   const c=await checkRound({workers,planned:plan.mission.status==="complete"?plan.decisions.selected:[],deferred:plan.decisions.deferred,previous:plan.backlog,stages:plan.decisions.stages,builds:await observed(third),run,at});
-  const gaps=[...plan.mission.gaps,...c.mission.gaps];
+  const gaps=[...plan.mission.gaps,...plan.changeMission.gaps,...c.mission.gaps];
   const draft={format:"eaiwork-factory-receipts-v1" as const,seq:past.length+1,run,at,prev:past.at(-1)?.hash??"0".repeat(64),
     commit:env.GITHUB_SHA??execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),workerHead:env.WORKER_HEAD??"",
-    receipts:[...plan.mission.receipts,...c.mission.receipts],gaps,
+    receipts:[...plan.mission.receipts,...plan.changeMission.receipts,...c.mission.receipts],gaps,
     decisions:{plan:plan.decisions,planStatus:plan.mission.status,checkStatus:c.mission.status,eligible:c.decisions.eligible,backlog:c.decisions.backlog,faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps)}};
   const bundle:Bundle={...draft,hash:bundleHash(draft)};
   readBundles([...texts,JSON.stringify(bundle)]);
   // A blocked plan or check admits nothing, whatever the builds look like.
   const eligible=plan.mission.status==="complete"&&c.mission.status==="complete"?c.decisions.eligible:[];
-  await writeFile(join(out,"check.json"),JSON.stringify({bundle,eligible,refused:[...plan.mission.refused,...c.mission.refused]}));
+  await writeFile(join(out,"check.json"),JSON.stringify({bundle,eligible,refused:[...plan.mission.refused,...plan.changeMission.refused,...c.mission.refused]}));
   await mkdir(join(out,"chain"));
   for(const [i,t] of [...texts,JSON.stringify(bundle)+"\n"].entries())await writeFile(join(out,"chain",String(i+1).padStart(6,"0")+".json"),t);
   say("Factory check",{status:c.mission.status,used:used(c.mission.receipts),eligible,backlog:c.decisions.backlog.map(({stages:_,...b})=>b),faultyTrials:c.decisions.faultyTrials,assignments:gapAssignments(gaps),bundle:bundle.hash,seq:bundle.seq,prev:bundle.prev});

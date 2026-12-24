@@ -17,7 +17,7 @@ Onvolledige, tegenstrijdige en dubbele contracten worden geweigerd. Een rol die 
 
 Zo'n worker krijgt een naam als `contradiction-reviewer-part-1a2b3c4d` en neemt nooit de catalogusrol zelf in. In de eerste proef noemde het model een vergelijking van twee teksten namelijk een controle op tegenspraak. De code was goed getest, maar de naam beloofde te veel. De poort toetst code tegen het contract; of het contract zinvol is, blijft een aparte vraag.
 
-**Startvoorraad.** `seed-contracts.ts` bevat zes contracten die met de hand zijn geschreven, zonder code. Elk contract dekt één mechanisch deel van een catalogusrol, niet de hele rol. De controle op tegenspraak vindt bijvoorbeeld ongelijke waarden, geen tegenspraak in betekenis.
+**Startvoorraad.** `seed-contracts.ts` bevat zeven contracten die met de hand zijn geschreven, zonder code. Elk contract dekt één mechanisch deel van een catalogusrol, niet de hele rol. De controle op tegenspraak vindt bijvoorbeeld ongelijke waarden, geen tegenspraak in betekenis.
 
 Een geldig contract bewijst niet dat de rol nuttig is of dat de voorbeelden inhoudelijk kloppen.
 
@@ -64,7 +64,8 @@ Een ronde op `main` start zelf de volgende, een uur na zijn eigen begin. GitHub 
 2. **Plannen.** De fabriek kiest met haar eigen workers wat er gebouwd wordt, hoogstens twee startcontracten per ronde. Kapotte gaan voor. Zie hieronder.
 3. **Helen.** Elke bewaarde worker wordt opnieuw gedraaid. Klopt er iets niet, dan gaat hij uit en wordt hij opnieuw gebouwd volgens hetzelfde contract. Na drie mislukte reparaties wacht hij op een mens.
 4. **Controleren, keuren en bewaren.** Alleen builds die de controle met eigen workers doorstaan, gaan naar de poort. Wat daar doorheen komt, gaat naar de branch `autonomy/workers`, met een regel in `generated/ledger.jsonl`.
-5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd. Dat gebeurt alleen als de set zelf verandert of als een rol een andere status krijgt, bijvoorbeeld omdat een worker voor het eerst wordt gebruikt.
+5. **Promoveren.** Hoogstens één keer per dag gaat de set naar `main`, nadat alle tests op precies dat resultaat zijn geslaagd. Dat gebeurt alleen als de set zelf verandert of als een rol een andere status krijgt, bijvoorbeeld omdat een worker voor het eerst wordt gebruikt. Goedgekeurde pakketten uit eigen open wijzigingen gaan dan mee.
+6. **Opruimen.** Staan alle pakketten van zo'n wijziging op `main`, dan sluit de fabriek die pull request.
 
 De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. Dat logboek heeft een hashketen, geen aparte handtekening.
 
@@ -73,6 +74,18 @@ De status van een worker staat nergens opgeslagen, maar volgt uit het logboek. D
 **Na een stop.** Start de workflow `autonomous-builder` met de hand en vul bij `resume` de naam van de worker in, of `promotion` na een teruggedraaide promotie.
 
 **Nog niet aanwezig.** Buiten de fabriek gebruikt niets deze workers. Er is geen terugval op een oudere versie: een kapotte worker is uit tot de reparatie slaagt. Bestaande code verbeteren doet deze kringloop niet.
+
+## Eén worker beheert de open wijzigingen
+
+De catalogusrol `handoff-writer` krijgt elke ronde de feiten over alle open pull requests en deelt ze in:
+
+- **Landen:** een eigen wijziging met pakketten die `main` nog mist.
+- **Sluiten:** een eigen wijziging waarvan alles al op `main` staat.
+- **Laten liggen:** al het andere. Dat blijft voor een mens.
+
+`factory-changes.ts` stelt de feiten vast en rekent het antwoord na. Een eigen wijziging komt van de fabriek zelf en bevat alleen hele cataloguspakketten die byte voor byte gelijk zijn aan een beoordeeld recept, plus de README. De titel en de tekst van een pull request spelen geen rol. Bij een fout antwoord gebeurt er die ronde niets en gaat de worker uit voor reparatie. Zolang de worker nog niet bestaat, beslist de vaste regel en staat hij als gat in de achterstand.
+
+De README uit de pull request wordt nooit overgenomen, maar opnieuw gemaakt. Daardoor kan hij niet meer botsen. Nieuwe pakketten doen in de volgende ronde meteen mee, als de fabriek er een taak voor heeft.
 
 ## De fabriek gebruikt haar eigen workers
 

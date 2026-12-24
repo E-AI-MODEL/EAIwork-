@@ -48,6 +48,7 @@ test("fixed code sets the limits, and the answer format follows the shape",()=>{
 /** Reference answers for the seeds live only here. They check the contracts and are never given to a model. */
 const sorted=(x:string[])=>[...new Set(x)].sort();
 const reference:Record<string,(i:any)=>unknown>={
+  "handoff-writer":(i:any)=>{const out:any={land:[],close:[],hold:[]};for(const c of i.changes)out[!c.allowed?"hold":c.missing?"land":"close"].push(c.id);return out;},
   "goal-reviewer":i=>{const missing=sorted(i.required.filter((x:string)=>!i.delivered.includes(x)));return {missing,extra:sorted(i.delivered.filter((x:string)=>!i.required.includes(x))),met:!missing.length};},
   "contradiction-reviewer":i=>{const m=new Map<string,Set<string>>();for(const s of i.statements)m.set(s.subject,(m.get(s.subject)??new Set()).add(s.value));return {conflicting:[...m].filter(([,v])=>v.size>1).map(([k])=>k).sort(),subjects:m.size};},
   "requirements-analyst":i=>{if(new Set(i.requirements.map((r:any)=>r.id)).size!==i.requirements.length)return "refused";return {unchecked:i.requirements.filter((r:any)=>!r.hasCheck).map((r:any)=>r.id),checked:i.requirements.filter((r:any)=>r.hasCheck).length};},
@@ -57,7 +58,7 @@ const reference:Record<string,(i:any)=>unknown>={
 };
 test("seed contracts are real open roles with correct examples and no permissions",()=>{
   const seeds=seedContracts(),open=new Set(autonomousAssignments().map(a=>a.role));
-  assert.equal(seeds.length,6);
+  assert.equal(seeds.length,7);
   for(const c of seeds){
     assert.ok(open.has(c.role),c.role);assert.deepEqual(c.requestedPermissions,[]);
     for(const e of c.examples)assert.equal(canonical(reference[c.role](e.input)),canonical(e.output),c.role);

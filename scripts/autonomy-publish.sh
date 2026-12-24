@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git side of the autonomous loop. Usage: autonomy-publish.sh open|store|guard|promote DATA_DIR
+# Git side of the autonomous loop. Usage: autonomy-publish.sh open|store|guard|promote DATA_DIR [PLAN]
 # DATA_DIR holds the worker branch: generated files only, never code that this script runs.
 set -euo pipefail
 mode=${1:?mode}; data=${2:?data directory}
@@ -60,12 +60,15 @@ promote)
   # A longer history alone is no reason to touch main. A changed set of workers is, and so is a role
   # whose status changes in the README, such as a worker that is now in use.
   roles(){ grep -E '^\| (Planning|Discovery|Analysis|Execution|Review|Integration) \|' README.md || true; }
-  before=$(roles); npm run -s readme:update
-  if [[ -z "$(git status --porcelain --untracked-files=all -- generated/workers)" && "$(roles)" == "$before" ]]; then git checkout -q -- README.md; git checkout -q -- generated 2>/dev/null || true; git clean -fdq -- generated; say 'Main already has these workers.'; exit 0; fi
-  if git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(generated/|README\.md$)'; then echo 'Unexpected change' >&2; exit 1; fi
+  before=$(roles)
+  # Reviewed packages from the factory's own open changes come along. The README is made here, so it cannot conflict.
+  if [[ -n "${3:-}" ]]; then node scripts/factory-changes.ts land "$3"; fi
+  npm run -s readme:update
+  if [[ -z "$(git status --porcelain --untracked-files=all -- generated/workers evidence)" && "$(roles)" == "$before" ]]; then git checkout -q -- README.md; git checkout -q -- generated 2>/dev/null || true; git clean -fdq -- generated; say 'Main already has these workers.'; exit 0; fi
+  if git status --porcelain --untracked-files=all | grep -vE '^(.. (generated/|README\.md$)|\?\? evidence/catalogue-role-factory/[a-z0-9-]+/(certificate\.json|contract\.json|manifest\.json|public\.pem|worker\.ts)$)'; then echo 'Unexpected change' >&2; exit 1; fi
   if ! (eval "$check") > "${RUNNER_TEMP:-/tmp}/autonomy-promote.log" 2>&1; then tail -40 "${RUNNER_TEMP:-/tmp}/autonomy-promote.log" >&2; echo 'Tests failed; nothing was promoted' >&2; exit 1; fi
   npm run -s readme:check
-  git add -- generated README.md
+  git add -- generated README.md evidence/catalogue-role-factory
   commit -m 'Add workers that passed the autonomy gate' -m "Tested together with this version of main. A code test, not evidence status or permission to run." -m "EAIwork-Promotion: $(git -C "$data" rev-parse HEAD)"
   # Not forced either: a newer main means these tests no longer count, so wait for the next round.
   git_net push -q "$remote" HEAD:refs/heads/main
