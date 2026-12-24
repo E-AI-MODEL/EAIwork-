@@ -89,6 +89,7 @@ export function normalizeModule(code:string):string{
   return s.trim()+"\n";
 }
 
+export const STYLE=process.env.TRIAL_STYLE??"L";export const trace:string[]=[];
 const HINTS:Record<string,string>={
   "source:one-export-run-input":"the module must contain exactly one export, written as: export function run(input) {",
   "source:unstable-result":"dates, randomness and locale functions are not allowed",
@@ -152,14 +153,14 @@ export function feedback(verdict:Verdict,cases:readonly Case[],open:number):stri
 /** Ask one author for a version that passes the given cases. `then` may still refuse a passing version. */
 async function write(author:Author,contract:BuildContract,cases:Case[],open:number,run:RunCandidate,max:number,log:string[],
   then:(source:string)=>Promise<string|null>=async()=>null):Promise<string|null>{
-  const text="Contract: "+visible(contract);let hint="",last="";
+  const text="Contract: "+visible(contract);let hint="",last="",again=false;
   for(let attempt=1;attempt<=max;attempt++){
-    const answer=await author.ask({system:WRITER,attempt,user:text+(hint?(last?"\nYour previous code:\n"+last:"")+"\nYour previous code failed: "+hint+". Keep what is right, change what causes this, and return the corrected complete code.":"")});
+    const answer=await author.ask({system:WRITER,attempt,user:text+(hint?(last?"\nYour previous code:\n"+last:"")+(again?"\nYou returned the same wrong code twice. Change it this time.":"")+"\nYour previous code failed: "+hint+". Keep what is right, change what causes this, and return the corrected complete code.":"")});
     let source:string;
     try{
-      const {code}=jsonObject(answer,["code"]);
+      trace.push(author.name+" "+contract.role+" #"+attempt+" "+answer);const {code}=jsonObject(answer,["code"]);
       if(typeof code!=="string")throw new Refused("code:string-required");
-      source=normalizeModule(code);last=source.slice(0,3000);
+      source=normalizeModule(code);again=(STYLE==="P"||STYLE==="Q")&&source.slice(0,3000)===last;last=source.slice(0,3000);
       const problem=sourceProblem(source);if(problem)throw new Refused("source:"+problem);
     }catch(e){if(!(e instanceof Refused))throw e;log.push(e.issue);hint=HINTS[e.issue]??e.issue;continue;}
     const verdict=await checkCandidate(contract,source,cases,run);

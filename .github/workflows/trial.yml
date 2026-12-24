@@ -1,0 +1,47 @@
+name: trial measurement
+on:
+  push:
+    branches: ['trial/tester-measurement']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        style: [L, N, P, Q]
+        role: [goal-reviewer, contradiction-reviewer, requirements-analyst, h-unknown-links]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - run: docker pull node:22-alpine
+      - name: Install pinned Ollama build with checksum
+        run: |
+          set -euo pipefail
+          url="https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst"
+          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/ollama.tar.zst"
+          printf '%s  %s\n' '87bfafb2acbc89b2e6a1be0a9043de6aa75fb450696f86bc426e65fc448f788d' "$RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama-dist"
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-dist"
+          echo "$RUNNER_TEMP/ollama-dist/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ollama-dist/lib" >> "$GITHUB_ENV"
+      - name: Start Ollama on loopback and pull the models
+        env:
+          MODE: seed
+        run: |
+          set -euo pipefail
+          OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:11434/api/tags > /dev/null; then break; fi
+            sleep 2
+          done
+          ollama pull qwen2.5-coder:7b
+          ollama pull gemma3:12b
+      - env:
+          TRIAL_STYLE: ${{ matrix.style }}
+          ROLE: ${{ matrix.role }}
+        run: node scripts/trial.ts "$ROLE"

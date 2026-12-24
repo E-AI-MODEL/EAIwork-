@@ -9,7 +9,7 @@ const id:Shape={type:"string",maxLength:40},count:Shape={type:"integer",min:0,ma
 const list=(items:Shape,maxItems=50):Shape=>({type:"array",items,maxItems}),row=(properties:Record<string,Shape>):Shape=>({type:"object",properties});
 type Seed={role:string;taskKind:string;purpose:string;input:Shape;output:Shape;examples:[unknown,unknown][];refusals?:unknown[]};
 const seeds:Seed[]=[
-  {role:"goal-reviewer",taskKind:"goal-review",purpose:"Compare required and delivered item names. missing: required names not delivered. extra: delivered names not required. Both without repeats, sorted by default string order. met is true when nothing is missing",
+  {role:"goal-reviewer",taskKind:"goal-review",purpose:["N","Q"].includes(process.env.TRIAL_STYLE??"")?"Compare required and delivered names. missing: each required name that was not delivered. extra: each delivered name that was not required. Both lists hold a name only once, even if the input repeats it, sorted by default string order. met is true when missing is empty, whatever extra holds":"Compare required and delivered item names. missing: required names not delivered. extra: delivered names not required. Both without repeats, sorted by default string order. met is true when nothing is missing",
     input:row({required:list(id),delivered:list(id)}),output:row({missing:list(id),extra:list(id),met:{type:"boolean"}}),
     examples:[[{required:["b","a"],delivered:["a"]},{missing:["b"],extra:[],met:false}],[{required:["a"],delivered:["c","a","b"]},{missing:[],extra:["b","c"],met:true}],
       [{required:[],delivered:[]},{missing:[],extra:[],met:true}],[{required:["z","y","z"],delivered:["x","x"]},{missing:["y","z"],extra:["x"],met:false}]]},
