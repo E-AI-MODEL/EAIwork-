@@ -1,0 +1,120 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "requirements-analyst",
+  "taskKind": "requirements-analyze",
+  "purpose": "List the ids of requirements without a check, in input order, and count the requirements that have one. Refuse input in which an id occurs twice",
+  "input": {
+    "type": "object",
+    "properties": {
+      "requirements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "hasCheck": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "checked": {
+        "type": "integer",
+        "min": 0,
+        "max": 1000
+      },
+      "unchecked": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "requirements": [
+          {
+            "id": "b",
+            "hasCheck": false
+          },
+          {
+            "id": "a",
+            "hasCheck": false
+          },
+          {
+            "id": "c",
+            "hasCheck": true
+          }
+        ]
+      },
+      "output": {
+        "unchecked": [
+          "b",
+          "a"
+        ],
+        "checked": 1
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "requirements": []
+      },
+      "output": {
+        "unchecked": [],
+        "checked": 0
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "requirements": [
+          {
+            "id": "a",
+            "hasCheck": true
+          },
+          {
+            "id": "b",
+            "hasCheck": true
+          }
+        ]
+      },
+      "output": {
+        "unchecked": [],
+        "checked": 2
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "refusal 1",
+      "input": {
+        "requirements": [
+          {
+            "id": "a",
+            "hasCheck": true
+          },
+          {
+            "id": "a",
+            "hasCheck": false
+          }
+        ]
+      }
+    }
+  ],
+  "requestedPermissions": []
+}
