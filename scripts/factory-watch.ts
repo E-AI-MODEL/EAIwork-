@@ -15,7 +15,7 @@ const health=assess(rounds,Date.now(),ownId?{id:ownId,failed:jobsOf(ownId).some(
 const failures:Failure[]=health.state!=="failing"?[]:jobsOf(health.latest!).filter(j=>bad.includes(j.conclusion)).slice(0,10).map(j=>{
   // Build and gate logs may hold text written by a model, so those are named but not read.
   let tests:string[]=[];
-  if(["sandbox","plan","check","round"].includes(j.name))try{tests=failedTests(gh("repos/"+repo+"/actions/jobs/"+j.id+"/logs"));}catch{/* The job and step still say where to look. */}
+  if(["sandbox","plan","check","round"].includes(j.name))try{tests=failedTests(gh("repos/"+repo+"/actions/jobs/"+j.id+"/logs"));}catch(e){console.log("DEBUG "+String((e as any).stderr??(e as Error).message).slice(0,400));}
   return {job:String(j.name).replace(/[^\w (),-]/g," ").slice(0,100),step:String(j.steps?.find((s:any)=>bad.includes(s.conclusion))?.name??"unknown").replace(/[`\n]/g," ").slice(0,100),tests};
 });
 const text=report(health,failures,repo);
