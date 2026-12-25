@@ -39,8 +39,8 @@ function run(t:any,text:string,open:object[],env:object={}){
   const list=rounds(text).map(r=>({...r,event:"schedule",created_at:new Date(Date.now()-(100-r.id)*3_600_000).toISOString()}));
   const save=(n:string,x:any)=>writeFileSync(join(d,n),JSON.stringify(x));save("runs",{workflow_runs:[{...list[0],id:999,event:"pull_request",conclusion:"success"},...list]});save("issues",open);
   save("jobs",{jobs:[{id:1,name:"sandbox",conclusion:"failure",steps:[{name:"tests",conclusion:"failure"}]},{id:2,name:"build (x)",conclusion:"failure",steps:[]}]});
-  writeFileSync(join(d,"bin/gh"),'#!/bin/sh\ncase "$*" in *POST*|*PATCH*) printf "%s\\n" "$2 $3 $4" >> "'+d+'/written"; echo {};; *jobs/1/logs*) echo "not ok 1 - broken clock";; *logs*) echo "read a model log" >> "'+d+'/written";; *jobs*) cat "'+d+'/jobs";; *issues*) cat "'+d+'/issues";; *) cat "'+d+'/runs";; esac\n',{mode:0o755});
-  const out=execFileSync("node",[join(import.meta.dirname,"../scripts/factory-watch.ts")],{encoding:"utf8",stdio:["ignore","pipe","pipe"],env:{PATH:join(d,"bin")+":"+process.env.PATH,GITHUB_REPOSITORY:"o/r",AUTONOMY_ENABLED:"true",WATCH_WRITE:"true",...env} as any});
+  writeFileSync(join(d,"bin/gh"),'#!/bin/sh\ncase "$*" in *POST*|*PATCH*) printf "%s\\n" "$2 $3 $4" >> "'+d+'/written"; echo {};; *jobs/1/logs*) case "$GH_KIND $*" in new*--allow*|old*logs) printf "\\033[36mstart\\033[0m\\nnot ok 1 - broken clock\\n";; *) exit 1;; esac;; *logs*) echo "read a model log" >> "'+d+'/written";; *jobs*) cat "'+d+'/jobs";; *issues*) cat "'+d+'/issues";; *) cat "'+d+'/runs";; esac\n',{mode:0o755});
+  const out=execFileSync("node",[join(import.meta.dirname,"../scripts/factory-watch.ts")],{encoding:"utf8",stdio:["ignore","pipe","pipe"],env:{PATH:join(d,"bin")+":"+process.env.PATH,GH_KIND:"new",GITHUB_REPOSITORY:"o/r",AUTONOMY_ENABLED:"true",WATCH_WRITE:"true",...env} as any});
   return {out,written:existsSync(join(d,"written"))?readFileSync(join(d,"written"),"utf8").trim().split("\n"):[]};
 }
 const mine={number:7,title:ALARM_TITLE,user:{login:"github-actions[bot]"},body:"old"};
@@ -49,7 +49,10 @@ test("the script opens, updates and closes only its own report",t=>{
   assert.deepEqual(run(t,"fff",[mine]).written,["repos/o/r/issues/7 -X PATCH","repos/o/r/issues/7/comments -X POST"]);
   assert.deepEqual(run(t,"s",[mine]).written,["repos/o/r/issues/7/comments -X POST","repos/o/r/issues/7 -X PATCH"]);
   assert.deepEqual(run(t,"s",[]).written,[]);assert.deepEqual(run(t,"fff",[],{AUTONOMY_ENABLED:""}).written,[]);
-  const dry=run(t,"fff",[],{WATCH_WRITE:""});assert.deepEqual(dry.written,[]);assert.match(dry.out,/broken clock/);
+  const dry=run(t,"fff",[],{WATCH_WRITE:""});assert.deepEqual(dry.written,[]);assert.match(dry.out,/failed test: broken clock/);
+  // Both kinds of gh give the log. Without a readable log the report still goes out, and says less.
+  assert.match(run(t,"fff",[],{WATCH_WRITE:"",GH_KIND:"old"}).out,/failed test: broken clock/);
+  const blind=run(t,"fff",[],{GH_KIND:"none"});assert.match(blind.out,/could not be read/);assert.deepEqual(blind.written,["repos/o/r/issues -X POST"]);
 });
 test("the alarm can write issues and nothing else",()=>{
   const read=(f:string)=>readFileSync(new URL("../.github/workflows/"+f,import.meta.url),"utf8"),y=read("autonomous-builder.yml"),job=y.slice(y.indexOf("\n  alarm:\n"),y.indexOf("\n  close:\n"));
