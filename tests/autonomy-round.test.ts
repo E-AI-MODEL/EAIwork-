@@ -36,7 +36,8 @@ async function build(builds:string,role:string,options:{source?:string;mode?:str
   writeFileSync(join(dir,"worker.js"),options.source??b.source!);writeFileSync(join(dir,"build.json"),JSON.stringify(b.record));
 }
 const temp=(t:any)=>{const d=mkdtempSync(join(tmpdir(),"autonomy-"));t.after(()=>rmSync(d,{recursive:true,force:true}));let n=0;return {data:join(d,"data"),builds:()=>{const b=join(d,"builds-"+ ++n);mkdirSync(b);return b;},dir:d};};
-let clock=Date.parse("2026-12-24T03:00:00.000Z");
+// Tomorrow at 03:00 UTC. A fixed date once passed, and then a decision "after" a real commit came before it.
+let clock=Date.parse(new Date(Date.now()+86_400_000).toISOString().slice(0,10)+"T03:00:00.000Z");
 const go=(data:string,builds:string,extra:object={})=>runRound({data,builds,enabled:"true",run:"1",at:new Date(clock+=60_000).toISOString(),runner,...extra});
 const status=async(data:string,role:string)=>readLedger(await loadLedger(data)).workers[role]?.status;
 
@@ -84,7 +85,7 @@ test("a missing sandbox stops the round and blames nobody",async t=>{
   await assert.rejects(go(d.data,b,{runner:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);assert.equal(await loadLedger(d.data),before);
 });
 test("the ledger refuses edits, gaps and events that its rules do not allow",async t=>{
-  const d=temp(t),b=d.builds();await build(b,"schema-check");await go(d.data,b);const text=await loadLedger(d.data),at="2027-01-01T00:00:00.000Z";
+  const d=temp(t),b=d.builds();await build(b,"schema-check");await go(d.data,b);const text=await loadLedger(d.data),at=new Date(clock+60_000).toISOString();
   assert.throws(()=>readLedger(text.replace("schema-check","schema-chect")),/broken chain/);assert.throws(()=>readLedger(text.slice(0,-1)),/incomplete/);
   const subject=readLedger(text).workers["schema-check"].subject;
   assert.throws(()=>appendLedger(text,{type:"worker.admitted",role:"schema-check",subject,run:"1"},at),/already known/);
