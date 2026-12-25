@@ -1,0 +1,29 @@
+name: factory-watch
+# A stopped factory cannot report itself, so this one looks from outside. It only reads and reports.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: factory-alarm
+  cancel-in-progress: false
+jobs:
+  watch:
+    if: vars.AUTONOMY_ENABLED == 'true' && github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Report repeated failures or silence
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+          WATCH_WRITE: "true"
+        run: node scripts/factory-watch.ts

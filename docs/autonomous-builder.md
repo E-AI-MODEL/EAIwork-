@@ -87,6 +87,12 @@ De catalogusrol `handoff-writer` krijgt elke ronde de feiten over alle open pull
 
 De README uit de pull request wordt nooit overgenomen, maar opnieuw gemaakt. Daardoor kan hij niet meer botsen. Nieuwe pakketten doen in de volgende ronde meteen mee, als de fabriek er een taak voor heeft.
 
+## De fabriek meldt het als ze stilstaat
+
+Mislukken drie rondes op rij, of start er vier uur geen ronde, dan opent de fabriek één issue met de mislukte job, de stap en de namen van de gezakte tests. Zolang het probleem duurt, werkt ze dat issue stil bij. Alleen een andere oorzaak geeft een nieuw bericht. Na een geslaagde ronde sluit het issue vanzelf.
+
+Elke ronde meldt haar eigen uitslag. Een aparte workflow, `factory-watch.yml`, kijkt ook als er helemaal geen rondes meer starten. De melding herstelt niets.
+
 ## De fabriek gebruikt haar eigen workers
 
 `factory-round.ts` verdeelt het denkwerk van een ronde over toegelaten workers. De bestaande `selectWorker` kiest wie een taak kan, en de bestaande missieregels bewaken volgorde en afhankelijkheden.
