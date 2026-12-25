@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **De fabriek bouwt weer.** Een test gebruikte een vaste datum als "nu". Toen die voorbij was, faalde vanaf 25 december 03:47 UTC elke ronde voor de bouw begon.
 - **`repo-review` start ook na rondes op een andere branch.** Die gebruiken dezelfde nummering, waardoor op `main` een gat ontstond en de eerste start werd geweigerd.
 - **Duidelijkere opdracht voor `goal-reviewer`.** Met één regel per uitvoerveld slaagden 2 van 5 gemeten bouwen; met de oude tekst geen enkele van 15. De voorbeelden en de poort zijn gelijk gebleven.
 - **Ollama staat overal vast.** Drie metingen haalden een los installatiescript van internet; nu gebruiken ze dezelfde gecontroleerde versie als de rest. Een test bewaakt dat.

@@ -36,7 +36,8 @@ async function build(builds:string,role:string,options:{source?:string;mode?:str
   writeFileSync(join(dir,"worker.js"),options.source??b.source!);writeFileSync(join(dir,"build.json"),JSON.stringify(b.record));
 }
 const temp=(t:any)=>{const d=mkdtempSync(join(tmpdir(),"autonomy-"));t.after(()=>rmSync(d,{recursive:true,force:true}));let n=0;return {data:join(d,"data"),builds:()=>{const b=join(d,"builds-"+ ++n);mkdirSync(b);return b;},dir:d};};
-let clock=Date.parse("2026-12-24T03:00:00.000Z");
+// Tomorrow at 03:00 UTC. A fixed date once passed, and then a decision "after" a real commit came before it.
+let clock=Date.parse(new Date(Date.now()+86_400_000).toISOString().slice(0,10)+"T03:00:00.000Z");
 const go=(data:string,builds:string,extra:object={})=>runRound({data,builds,enabled:"true",run:"1",at:new Date(clock+=60_000).toISOString(),runner,...extra});
 const status=async(data:string,role:string)=>readLedger(await loadLedger(data)).workers[role]?.status;
 
