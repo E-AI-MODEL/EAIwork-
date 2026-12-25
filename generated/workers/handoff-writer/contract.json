@@ -1,0 +1,159 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "handoff-writer",
+  "taskKind": "handoff-write",
+  "purpose": "Sort every open change into exactly one list of ids, in input order. hold: changes that are not allowed. close: allowed changes with nothing missing. land: allowed changes with one or more missing",
+  "input": {
+    "type": "object",
+    "properties": {
+      "changes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "allowed": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "missing": {
+              "type": "integer",
+              "min": 0,
+              "max": 1000
+            }
+          }
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "close": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "hold": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "land": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "changes": [
+          {
+            "id": "c",
+            "allowed": true,
+            "missing": 2
+          },
+          {
+            "id": "a",
+            "allowed": true,
+            "missing": 0
+          },
+          {
+            "id": "b",
+            "allowed": false,
+            "missing": 3
+          }
+        ]
+      },
+      "output": {
+        "land": [
+          "c"
+        ],
+        "close": [
+          "a"
+        ],
+        "hold": [
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "changes": []
+      },
+      "output": {
+        "land": [],
+        "close": [],
+        "hold": []
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "changes": [
+          {
+            "id": "b",
+            "allowed": false,
+            "missing": 0
+          },
+          {
+            "id": "a",
+            "allowed": false,
+            "missing": 1
+          }
+        ]
+      },
+      "output": {
+        "land": [],
+        "close": [],
+        "hold": [
+          "b",
+          "a"
+        ]
+      }
+    },
+    {
+      "name": "example 4",
+      "input": {
+        "changes": [
+          {
+            "id": "z",
+            "allowed": true,
+            "missing": 1
+          },
+          {
+            "id": "y",
+            "allowed": true,
+            "missing": 4
+          }
+        ]
+      },
+      "output": {
+        "land": [
+          "z",
+          "y"
+        ],
+        "close": [],
+        "hold": []
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}

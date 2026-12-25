@@ -44,9 +44,9 @@ Follow [scheduled builds and independent review](https://github.com/E-AI-MODEL/E
 | Factory work by factory workers | Plans and checks build rounds with admitted workers in the isolated runner. Fixed code verifies each answer; a refused answer stops the tasks that depend on it. Every run leaves a hash-chained receipt. | [Code](packages/operations/src/factory-round.ts) · [Tests](tests/factory-round.test.ts) |
 | README maintenance | Rebuilds this section and proposes a README-only change if it is out of date. | [Code](.github/workflows/readme-sync.yml) · [Tests](tests/readme-status.test.ts) |
 
-**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 5 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
+**Worker catalogue:** 7 of 56 roles have explicit code links. Separately, 11 roles have reviewed candidate recipes. The checkout stores 6 current factory role packages and 5 earlier catalogue role packages, plus three earlier trial supervisors. These groups can overlap; none is a count of active workers.
 
-**Autonomously built packages stored in this checkout:** [contradiction-reviewer](generated/workers/contradiction-reviewer/), [phase-integrator](generated/workers/phase-integrator/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights outside the factory's own isolated rounds. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
+**Autonomously built packages stored in this checkout:** [contradiction-reviewer](generated/workers/contradiction-reviewer/), [handoff-writer](generated/workers/handoff-writer/), [phase-integrator](generated/workers/phase-integrator/), [requirements-analyst](generated/workers/requirements-analyst/), [result-integrator](generated/workers/result-integrator/), [schema-check](generated/workers/schema-check/). Storage does not grant execution rights outside the factory's own isolated rounds. See [the autonomous builder](docs/autonomous-builder.md) and its [workflow runs](https://github.com/E-AI-MODEL/EAIwork-/actions/workflows/autonomous-builder.yml) for separate build and promotion evidence.
 
 The [role inventory below](#architecture-and-worker-map) distinguishes stored packages from linked components and plans. Actual invocation and collaboration are documented in the latest reviewed round, not inferred from storage.
 
@@ -138,16 +138,16 @@ flowchart TB
     GATE["Gate and ledger: admit, switch off, promote"]
   end
   subgraph PLAN["Micro · plan the round"]
-    SCOPE["Separate local work from decisions<br/>risk-planner · 6×"]
-    PROGRESS["Integrate progress of earlier builds<br/>phase-integrator · 6×"]
-    CHOOSE["Choose builds within budget<br/>resource-planner · 6×"]
+    SCOPE["Separate local work from decisions<br/>risk-planner · 31×"]
+    PROGRESS["Integrate progress of earlier builds<br/>phase-integrator · 31×"]
+    CHOOSE["Choose builds within budget<br/>resource-planner · 31×"]
   end
   BUILD["Builder: two local models, isolated tests"]
   subgraph CHECK["Micro · check the round"]
-    FORM["Check build records<br/>schema-check · 6×"]
-    SOURCES["Compare sources<br/>consistency-checker · 6×"]
-    DELIVERY["Compare planned and delivered<br/>delivery-check · 6×"]
-    BACKLOG["Integrate the backlog<br/>result-integrator · 6×"]
+    FORM["Check build records<br/>schema-check · 31×"]
+    SOURCES["Compare sources<br/>consistency-checker · 31×"]
+    DELIVERY["Compare planned and delivered<br/>delivery-check · 31×"]
+    BACKLOG["Integrate the backlog<br/>result-integrator · 31×"]
     TRACE["Report provenance<br/>no receipt here yet"]:::none
   end
   ROUND --> SCOPE & PROGRESS
@@ -159,22 +159,25 @@ flowchart TB
 
 | Worker | Made by | Version | Status | Accepted runs | Refused | Last run |
 | --- | --- | --- | --- | --- | --- | --- |
-| [phase-integrator](generated/workers/phase-integrator/worker.js) | the factory itself | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [result-integrator](generated/workers/result-integrator/worker.js) | the factory itself | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [schema-check](generated/workers/schema-check/worker.js) | the factory itself | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [consistency-checker](evidence/catalogue-role-factory/consistency-checker/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [delivery-check](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [resource-planner](evidence/catalogue-role-factory/resource-planner/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
-| [risk-planner](evidence/catalogue-role-factory/risk-planner/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 6 | 0 | 51467447918-1 |
+| [handoff-writer](generated/workers/handoff-writer/worker.js) | the factory itself | 0.1.0 | Used by the factory | 11 | 0 | 51692510726-1 |
+| [phase-integrator](generated/workers/phase-integrator/worker.js) | the factory itself | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [result-integrator](generated/workers/result-integrator/worker.js) | the factory itself | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [schema-check](generated/workers/schema-check/worker.js) | the factory itself | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [consistency-checker](evidence/catalogue-role-factory/consistency-checker/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [delivery-check](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [resource-planner](evidence/catalogue-role-factory/resource-planner/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
+| [risk-planner](evidence/catalogue-role-factory/risk-planner/worker.ts) | reviewed recipe | 0.1.0 | Used by the factory | 31 | 0 | 51692510726-1 |
 | [contradiction-reviewer](generated/workers/contradiction-reviewer/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [requirements-analyst](generated/workers/requirements-analyst/worker.js) | the factory itself | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [dependency-mapper](evidence/legacy-catalogue-shelf/catalogue/dependency-mapper/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [phase-planner](evidence/catalogue-role-factory/phase-planner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
+| [provenance-reporter](evidence/catalogue-role-factory/provenance-reporter/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [source-deduplicator](evidence/legacy-catalogue-shelf/catalogue/source-deduplicator/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [source-versioner](evidence/legacy-catalogue-shelf/catalogue/source-versioner/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [statistics-analyzer](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 | [task-decomposer](evidence/catalogue-role-factory/task-decomposer/worker.ts) | reviewed recipe | 0.1.0 | Ready for factory use, not used yet | 0 | 0 | – |
 
-**Recorded factory rounds:** 6. Latest: run 51467447918-1, chose goal-reviewer, contradiction-reviewer.
+**Recorded factory rounds:** 31. Latest: run 51692510726-1, chose goal-reviewer.
 
 **Capabilities the last round missed:** `provenance-report` for report-provenance.
 
@@ -319,7 +322,7 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 | Analysis | Statistics analyzer | `stats-analyze` | [Ready for factory use, not used yet](evidence/legacy-catalogue-shelf/catalogue/statistics-analyzer/worker.ts) |
 | Analysis | Legal analyst | `legal-analyze` | Design only |
 | Analysis | Data quality analyst | `data-quality` | Design only |
-| Analysis | Requirements analyst | `requirements-analyze` | Contract written, not built yet |
+| Analysis | Requirements analyst | `requirements-analyze` | [Ready for factory use, not used yet](generated/workers/requirements-analyst/worker.js) |
 | Analysis | Architecture analyst | `architecture-analyze` | Design only |
 | Execution | API integration | `api-integrate` | Design only |
 | Execution | Web content | `content-write` | Design only |
@@ -346,9 +349,9 @@ See [mission plans](packages/operations/src/missions.ts), [Orchestrator and Buil
 | Review | Quality measurement | `quality-measure` | [Component](packages/operations/src/registry.ts) |
 | Integration | Result integrator | `result-integrate` | [Used by the factory](generated/workers/result-integrator/worker.js) |
 | Integration | Consistency checker | `consistency-check` | [Used by the factory](evidence/catalogue-role-factory/consistency-checker/worker.ts) |
-| Integration | Provenance reporter | `provenance-report` | Reviewed recipe, no package |
+| Integration | Provenance reporter | `provenance-report` | [Ready for factory use, not used yet](evidence/catalogue-role-factory/provenance-reporter/worker.ts) |
 | Integration | Delivery check | `delivery-check` | [Used by the factory](evidence/legacy-catalogue-shelf/catalogue/delivery-check/worker.ts) |
-| Integration | Handoff writer | `handoff-write` | Contract written, not built yet |
+| Integration | Handoff writer | `handoff-write` | [Used by the factory](generated/workers/handoff-writer/worker.js) |
 
 </details>
 
