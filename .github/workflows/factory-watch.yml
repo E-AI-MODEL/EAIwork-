@@ -1,6 +1,8 @@
 name: factory-watch
 # A stopped factory cannot report itself, so this one looks from outside. It only reads and reports.
 on:
+  push:
+    branches: ['trial/alarm']
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
@@ -13,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   watch:
-    if: vars.AUTONOMY_ENABLED == 'true' && github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main'
+    if: vars.AUTONOMY_ENABLED == 'true' && github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/trial/alarm'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -25,5 +27,5 @@ jobs:
         env:
           AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
           GH_TOKEN: ${{ github.token }}
-          WATCH_WRITE: "true"
+          WATCH_WRITE: "false"
         run: node scripts/factory-watch.ts
