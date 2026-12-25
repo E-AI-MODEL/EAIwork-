@@ -37,8 +37,8 @@ export function initialBootstrapCandidates(runs:unknown,context:RunContext,event
      !Array.isArray(runs)||total!==runs.length||runs.length>100)
     throw new Error("initial bootstrap requires a complete history and an original main run");
   const previous=runs.filter(r=>r?.run_number<context.runNumber);
-  if(previous.length!==context.runNumber-1||
-     new Set(previous.map(r=>r.run_number)).size!==previous.length||
+  // Run numbers are shared by all branches, so main's own list may have gaps. `total` above shows that it is complete.
+  if(new Set(previous.map(r=>r.run_number)).size!==previous.length||
      new Set(previous.map(r=>r.id)).size!==previous.length||
      !previous.some(r=>r.id===INITIAL_FAILURE&&r.run_number===1)||
      previous.some(r=>!Number.isSafeInteger(r.id)||r.id<=0||!Number.isSafeInteger(r.run_number)||r.run_number<1||

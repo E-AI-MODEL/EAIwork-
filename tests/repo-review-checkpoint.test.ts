@@ -76,6 +76,13 @@ test("the first start needs a complete failed history, not a person",()=>{
   assert.throws(()=>initialBootstrapCandidates([current,{...second,conclusion:"success"},first],retry,"workflow_dispatch",3),/refused/);
   assert.throws(()=>initialBootstrapCandidates([current,{...second,head_repository:{full_name:"Someone/Copy"}},first],retry,"workflow_dispatch",3),/refused/);
   assert.throws(()=>initialBootstrapCandidates(rows,{...retry,runAttempt:2},"workflow_dispatch",3),/original main run/);
+  // What happened on 24 December 2026: runs 8 to 11 were on another branch, so main went from 7 to 12.
+  const gap=[run(51668305097,12,{status:"in_progress",conclusion:null}),...[7,6,5,4,3,2].map(n=>run(900+n,n,{conclusion:"failure"})),first],twelve={...retry,runNumber:12};
+  assert.deepEqual(initialBootstrapCandidates(gap,twelve,"schedule",8),[907,906,905,904,903,902,50793545827]);
+  // A hidden run, a success or a run of another branch in that list still stops it.
+  assert.throws(()=>initialBootstrapCandidates(gap,twelve,"schedule",9),/complete/);
+  for(const other of [{conclusion:"success"},{conclusion:"cancelled"},{head_branch:"trial/keys"}])
+    assert.throws(()=>initialBootstrapCandidates(gap.map(r=>r.run_number===5?{...r,...other}:r),twelve,"schedule",8),/refused/);
   assert.equal(journalAbsent([],0),true);
   assert.equal(journalAbsent([],1),false);
   assert.equal(journalAbsent([{name:"repo-review-journal",expired:true}],1),false);
