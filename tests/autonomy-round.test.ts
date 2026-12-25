@@ -85,7 +85,7 @@ test("a missing sandbox stops the round and blames nobody",async t=>{
   await assert.rejects(go(d.data,b,{runner:async()=>({status:"unavailable",reason:"x"})}),/sandbox unavailable/);assert.equal(await loadLedger(d.data),before);
 });
 test("the ledger refuses edits, gaps and events that its rules do not allow",async t=>{
-  const d=temp(t),b=d.builds();await build(b,"schema-check");await go(d.data,b);const text=await loadLedger(d.data),at="2027-01-01T00:00:00.000Z";
+  const d=temp(t),b=d.builds();await build(b,"schema-check");await go(d.data,b);const text=await loadLedger(d.data),at=new Date(clock+60_000).toISOString();
   assert.throws(()=>readLedger(text.replace("schema-check","schema-chect")),/broken chain/);assert.throws(()=>readLedger(text.slice(0,-1)),/incomplete/);
   const subject=readLedger(text).workers["schema-check"].subject;
   assert.throws(()=>appendLedger(text,{type:"worker.admitted",role:"schema-check",subject,run:"1"},at),/already known/);
