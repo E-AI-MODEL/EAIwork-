@@ -305,6 +305,33 @@ jobs:
           set -euo pipefail
           bash scripts/autonomy-publish.sh store "$RUNNER_TEMP/workers"
           bash scripts/autonomy-publish.sh promote "$RUNNER_TEMP/workers" "$RUNNER_TEMP/builds/factory-plan/plan.json"
+  alarm:
+    # Runs after a failed round too: that is the point. It reports, and changes no result.
+    needs: [sandbox, plan, build, gate, check, round]
+    if: >-
+      !cancelled() && vars.AUTONOMY_ENABLED == 'true' &&
+      github.repository == 'E-AI-MODEL/EAIwork-' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: { group: factory-alarm, cancel-in-progress: false }
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Report repeated failures, and close the report after recovery
+        env:
+          AUTONOMY_ENABLED: ${{ vars.AUTONOMY_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+          WATCH_OWN_RUN: ${{ github.run_id }}
+          WATCH_WRITE: "true"
+        run: node scripts/factory-watch.ts
+
   close:
     needs: [plan, round]
     if: >-

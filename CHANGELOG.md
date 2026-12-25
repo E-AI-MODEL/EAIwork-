@@ -2,6 +2,7 @@
 
 ## Nog niet uitgebracht
 
+- **De fabriek meldt het zelf als ze stilstaat.** Na drie mislukte rondes op rij, of vier uur zonder ronde, komt er één issue met de vermoedelijke plek van de fout. Zie voorstel 0008.
 - **De fabriek bouwt weer.** Een test gebruikte een vaste datum als "nu". Toen die voorbij was, faalde vanaf 25 december 03:47 UTC elke ronde voor de bouw begon. Een tweede vaste datum, 1 januari 2027, is ook weg.
 - **`repo-review` start ook na rondes op een andere branch.** Die gebruiken dezelfde nummering, waardoor op `main` een gat ontstond en de eerste start werd geweigerd.
 - **Duidelijkere opdracht voor `goal-reviewer`.** Met één regel per uitvoerveld slaagden 2 van 5 gemeten bouwen; met de oude tekst geen enkele van 15. De voorbeelden en de poort zijn gelijk gebleven.
