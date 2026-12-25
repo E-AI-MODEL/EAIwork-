@@ -1,0 +1,131 @@
+{
+  "format": "eaiwork-build-contract-v1",
+  "role": "goal-reviewer",
+  "taskKind": "goal-review",
+  "purpose": "Compare required and delivered names. missing: each required name that was not delivered. extra: each delivered name that was not required. Both lists hold a name only once, even if the input repeats it, sorted by default string order. met is true when missing is empty, whatever extra holds",
+  "input": {
+    "type": "object",
+    "properties": {
+      "delivered": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "required": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "extra": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      },
+      "met": {
+        "type": "boolean"
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maxItems": 50
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "example 1",
+      "input": {
+        "required": [
+          "b",
+          "a"
+        ],
+        "delivered": [
+          "a"
+        ]
+      },
+      "output": {
+        "missing": [
+          "b"
+        ],
+        "extra": [],
+        "met": false
+      }
+    },
+    {
+      "name": "example 2",
+      "input": {
+        "required": [
+          "a"
+        ],
+        "delivered": [
+          "c",
+          "a",
+          "b"
+        ]
+      },
+      "output": {
+        "missing": [],
+        "extra": [
+          "b",
+          "c"
+        ],
+        "met": true
+      }
+    },
+    {
+      "name": "example 3",
+      "input": {
+        "required": [],
+        "delivered": []
+      },
+      "output": {
+        "missing": [],
+        "extra": [],
+        "met": true
+      }
+    },
+    {
+      "name": "example 4",
+      "input": {
+        "required": [
+          "z",
+          "y",
+          "z"
+        ],
+        "delivered": [
+          "x",
+          "x"
+        ]
+      },
+      "output": {
+        "missing": [
+          "y",
+          "z"
+        ],
+        "extra": [
+          "x"
+        ],
+        "met": false
+      }
+    }
+  ],
+  "refusals": [],
+  "requestedPermissions": []
+}
