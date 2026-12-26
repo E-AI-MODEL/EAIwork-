@@ -1,0 +1,28 @@
+{
+  "format": "eaiwork-autonomous-build-v1",
+  "role": "goal-reviewer",
+  "contractSha256": "dda4fc9c58fd74de45999ed1b90c01569fdc671ea989fdfa2ab08b10856d48ac",
+  "casesSha256": "a91f2a3b9f22babd2830012ef2aad648d7c43a50212373b278e6a3148f3f3ec6",
+  "sourceSha256": "d68cc4bdab16c487f27e34b514c063bd3f6e6231c8d27e39dc9b9d42c168cdb4",
+  "writer": {
+    "name": "qwen2.5-coder:7b",
+    "digest": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364"
+  },
+  "tester": {
+    "name": "gemma3:12b",
+    "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3"
+  },
+  "caseAttempts": [
+    "wrong-answer:2-of-4:wrong-value-2",
+    "wrong-answer:1-of-4:wrong-value-1",
+    "passed"
+  ],
+  "codeAttempts": [
+    "wrong-answer:9-of-16:wrong-value-9",
+    "passed"
+  ],
+  "outcome": "candidate-tested",
+  "reason": null,
+  "admitted": false,
+  "requestedPermissions": []
+}
