@@ -1,0 +1,43 @@
+// Offline paired benchmark. Before running, copy the base revision's trace.ts to
+// packages/operations/src/baseline.ts in an isolated checkout. Node 24.
+import {applyOps, emptyOps, type OpsEvent} from "../packages/operations/src/registry.ts";
+import {buildMissionTrace} from "../packages/operations/src/trace.ts";
+import {buildMissionTrace as old} from "../packages/operations/src/baseline.ts";
+import assert from "node:assert/strict";
+
+function pair(i:number, variant:string) {
+  let state=emptyOps(), seq=0;
+  const missionId="mission-"+i;
+  const put=(event:OpsEvent, system=false)=>{
+    state=applyOps(state,{id:"trace-event-"+(++seq),at:"2026-11-10T10:00:00Z",
+      actor:system?{kind:"system",id:"system:mission-runner"}:{kind:"person",id:"person:test"},event});
+  };
+  const ids=Array.from({length:2+i%8},(_,j)=>"source-"+j);
+  const from=i%ids.length;
+  const inline=variant==="inline" || variant==="combo";
+  const deps=variant==="dependency"?ids.filter((_,j)=>j!==(from+1)%ids.length):
+    variant==="order"?[...ids].reverse():ids;
+  put({type:"mission.create",plan:{id:missionId,title:"Mission",goal:"Test wiring",
+    executionPreference:variant==="preference"?"cloud":"local",
+    tasks:[...ids.map(id=>({id,title:"Source",taskKind:"text-normalize",dependsOn:[],input:{text:"PRIVATE-FIXTURE"}})),
+      {id:"target",title:"Target",evidenceAtomIds:variant==="evidence"?["atom-replacement"]:["atom-original"],taskKind:variant==="kind"||variant==="combo"?"text-normalize":"text-metrics",
+       dependsOn:deps,...(inline?{input:{text:"PRIVATE-FIXTURE"}}:
+       {textFrom:ids[variant==="rewire"?(from+1)%ids.length:from]})}]}});
+  const taskId=ids[from];
+  const start=(runId:string,workerVersion:string)=>put({type:"task.started",missionId,taskId,
+    run:{runId,workerId:"text-normalize",workerVersion,adapterId:"text-normalize",
+      inputHash:"f".repeat(64),startedAt:"2026-11-10T10:00:00Z",verification:"not-evaluated"}},true);
+  if(variant==="retry"||variant==="temporary"){
+    start("run-first",variant==="temporary"?"0.9":"1.0");
+    put({type:"task.retry",missionId,taskId,reason:"Local restart"});
+  }
+  start("run-final",variant==="version"||variant==="oneoff"?"2.0":"1.0");
+  put({type:"task.completed",missionId,taskId,runId:"run-final",finishedAt:"2026-11-10T10:00:02Z",
+    elapsedMs:variant==="noise"?99:12,output:{text:"Example"},outputHash:(variant==="noise"?"d":"c").repeat(64)},true);
+  const a=old(state,missionId), b=buildMissionTrace(state,missionId);
+  const {executionPreference,...mission}=b.mission;
+  assert.deepEqual(a,{...b,mission,tasks:b.tasks.map(({inputSource,...rest})=>rest)});
+  assert(!JSON.stringify(b).includes("PRIVATE-FIXTURE"));
+  return [a,b];
+}
+for(const [i,v] of JSON.parse(process.argv[2])) console.log(JSON.stringify([pair(i,"base"),pair(i,v)]));
