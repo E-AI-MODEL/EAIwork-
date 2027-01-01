@@ -88,6 +88,8 @@ export function buildMissionTrace(state:OpsState,missionId:string){
     return {
       id:spec.id,title:spec.title,taskKind:spec.taskKind,
       effect:spec.effect??"local",dependsOn:[...spec.dependsOn],
+      // Declared wiring only. Never include the input text or claim it was consumed.
+      inputSource:spec.textFrom === undefined ? "inline" : "task:" + spec.textFrom,
       evidenceAtomIds:[...(spec.evidenceAtomIds??[])],
       status:record.status,
       blocker:record.status!=="queued"?null:
@@ -103,6 +105,7 @@ export function buildMissionTrace(state:OpsState,missionId:string){
   return {
     schema:"eai-mission-trace-v1",
     mission:{id:mission.plan.id,title:mission.plan.title,goal:mission.plan.goal,
+      executionPreference:mission.plan.executionPreference ?? null,
       createdAt:mission.createdAt,createdBy:mission.createdBy,paused:mission.paused,
       sourceInstructionSha256:mission.plan.sourceInstruction?
         createHash("sha256").update(mission.plan.sourceInstruction).digest("hex"):null,
